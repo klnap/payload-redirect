@@ -1,0 +1,26 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreBinaries": ["npm"],
+  "ignoreDependencies": ["@swc/core", "npm"],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/exports/index.ts",
+        "tests/**/*.test.ts",
+        "scripts/dev.ts",
+        "scripts/watch.ts",
+        "scripts/**/*.mjs",
+        "type-fixture/**/*.ts"
+      ],
+      "project": ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.{ts,mjs}", "type-fixture/**/*.ts"]
+    },
+    "example/payload": {
+      "entry": ["next.config.ts", "src/**/*.{ts,tsx}"],
+      "project": ["**/*.{ts,tsx}"]
+    },
+    "example/next": {
+      "entry": ["next.config.ts", "src/**/*.{ts,tsx}"],
+      "project": ["**/*.{ts,tsx}"]
+    }
+  }
+}
