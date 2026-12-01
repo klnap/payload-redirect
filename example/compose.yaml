@@ -1,0 +1,19 @@
+name: payload-redirect-playground
+services:
+  postgres:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_DB: payload_redirect_dev
+      POSTGRES_USER: payload_redirect_dev
+      POSTGRES_PASSWORD: local_redirect_only
+    ports:
+      - "127.0.0.1:${REDIRECT_POSTGRES_PORT:-55435}:5432"
+    volumes:
+      - redirect-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payload_redirect_dev -d payload_redirect_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  redirect-postgres:

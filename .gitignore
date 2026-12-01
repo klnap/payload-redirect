@@ -16,3 +16,10 @@ blob-report/
 !.env.example
 !.env.template
 .DS_Store
+.dist-development/
+example/**/node_modules/
+example/**/.next/
+example/payload/data/
+example/payload/uploads/
+example/**/.env.local
+!example/**/.env.example

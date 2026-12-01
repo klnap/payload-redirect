@@ -401,3 +401,7 @@ Your application's lookup in [Application integration](#application-integration)
 ## License
 
 MIT. See [LICENSE](./LICENSE).
+
+## Development
+
+See the [Payload Redirect playground](./example/README.md) for the local Payload and Next.js setup.
