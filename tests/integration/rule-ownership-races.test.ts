@@ -15,6 +15,11 @@ type TransactionDb = {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+const requiredId = (id: string | number | undefined): string | number => {
+  if (id === undefined) throw new Error("Expected redirect fixture to exist");
+  return id;
+};
+
 /** Resolves true when the promise settles, false when it is still pending after `ms`. */
 const settlesWithin = (promise: Promise<unknown>, ms: number) =>
   Promise.race([
@@ -98,7 +103,7 @@ describe.skipIf(!intDatabaseConfigured)(
       const [autoRule] = (await findByFrom("/race-dest")).docs;
       await handle.payload.update({
         collection: "redirects",
-        id: autoRule!.id,
+        id: requiredId(autoRule?.id),
         data: { to: "/manual-destination" },
         overrideAccess: true,
         req: { transactionID: manualTx } as never,
@@ -135,7 +140,7 @@ describe.skipIf(!intDatabaseConfigured)(
       const [autoRule] = (await findByFrom("/race-disable")).docs;
       await handle.payload.update({
         collection: "redirects",
-        id: autoRule!.id,
+        id: requiredId(autoRule?.id),
         data: { enabled: false },
         overrideAccess: true,
         req: { transactionID: manualTx } as never,
@@ -206,7 +211,7 @@ describe.skipIf(!intDatabaseConfigured)(
       const writerA = await beginTx();
       await handle.payload.update({
         collection: "redirects",
-        id: second!.id,
+        id: requiredId(second?.id),
         data: { to: "/loop-a" },
         overrideAccess: true,
         req: { transactionID: writerA } as never,
@@ -216,7 +221,7 @@ describe.skipIf(!intDatabaseConfigured)(
       const writerB = await beginTx();
       const enable = handle.payload.update({
         collection: "redirects",
-        id: second!.id,
+        id: requiredId(second?.id),
         data: { enabled: true },
         overrideAccess: true,
         req: { transactionID: writerB } as never,

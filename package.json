@@ -52,7 +52,12 @@
     "changeset:version": "changeset version",
     "changeset:version-check": "bun run changeset:version && bun run check",
     "check:exports": "bun scripts/check-exports.mjs",
-    "build": "bun -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json"
+    "build": "bun -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
+    "dev": "bun scripts/dev.ts",
+    "dev:package": "bun scripts/watch.ts",
+    "db:up": "docker compose -f example/compose.yaml up -d --wait",
+    "db:down": "docker compose -f example/compose.yaml down",
+    "seed": "cd example/payload && bun run seed"
   },
   "peerDependencies": {
     "@payloadcms/db-postgres": ">=3.94.1 <4",

@@ -5,7 +5,7 @@ import { getConfiguredLocales, hasLocalizedDraftStatus, resolveDefaultLocale } f
 import { isDraftSave, isLocalePublished } from "./publish-intent.js";
 import { fetchLocalePublishedDoc } from "./versions/document-locale.js";
 import { fetchPublishedVersionPages } from "./versions/version-pages.js";
-import { isThisPublication, type VersionRow } from "./versions/version-rows.js";
+import { isThisPublication } from "./versions/version-rows.js";
 
 /**
  * A locale takes part only when its newest published version was saved by this operation. That version

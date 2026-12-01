@@ -33,9 +33,10 @@ describe.skipIf(!intDatabaseConfigured)("slug publication redirects", () => {
       overrideAccess: true,
     });
     const id = doc.docs[0]?.id;
+    if (id === undefined) throw new Error("Expected article fixture to exist");
     await handle.payload.update({
       collection: "articles",
-      id: id!,
+      id,
       data: { _status: "published" },
     });
 

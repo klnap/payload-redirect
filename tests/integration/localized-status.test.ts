@@ -2,7 +2,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test"
 import type { CollectionConfig, GlobalConfig, Payload } from "payload";
 import {
   createRedirectIntPayload,
-  draftVersions,
   intDatabaseConfigured,
   localizedDraftVersions,
   type RedirectIntHandle,

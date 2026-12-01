@@ -169,7 +169,8 @@ export const assertRedirectFields = (fields: Field[]): void => {
 
   for (const [name, type] of expected) {
     const matching = named.filter((field) => field.name === name);
-    if (matching.length !== 1 || !("type" in matching[0]!) || matching[0]!.type !== type) {
+    const field = matching[0];
+    if (matching.length !== 1 || !field || !("type" in field) || field.type !== type) {
       throw new Error(
         `payload-redirect: overrides.fields must retain exactly one ${type} field named "${name}"`,
       );

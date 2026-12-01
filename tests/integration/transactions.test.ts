@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { versionedArticlesCollection } from "../helpers/factories/versioned-document";
 import {
   createRedirectIntPayload,
-  draftVersions,
   intDatabaseConfigured,
   type RedirectIntHandle,
 } from "../helpers/payload-harness";
@@ -11,23 +11,19 @@ describe.skipIf(!intDatabaseConfigured)("transactions", () => {
 
   beforeAll(async () => {
     handle = await createRedirectIntPayload({
-      collections: [
-        {
-          slug: "fail-publish",
-          versions: draftVersions,
-          fields: [{ name: "slug", type: "text", required: true }],
-          custom: { redirect: { path: "/[slug]" } },
-          hooks: {
-            afterChange: [
-              async (args) => {
-                if (args.operation !== "update") return args.doc;
-                if (args.doc?._status !== "published") return args.doc;
-                throw new Error("simulated failure after redirect hook");
-              },
-            ],
-          },
+      collections: [versionedArticlesCollection()],
+      redirectOverrides: {
+        hooks: {
+          afterChange: [
+            async ({ doc, operation }) => {
+              if (operation === "create" && doc.origin === "auto") {
+                throw new Error("simulated failure after redirect insert");
+              }
+              return doc;
+            },
+          ],
         },
-      ],
+      },
     });
   }, 120_000);
 
@@ -35,16 +31,16 @@ describe.skipIf(!intDatabaseConfigured)("transactions", () => {
     await handle.destroy();
   });
 
-  it("does not persist redirect when publication hook chain fails", async () => {
+  it("rolls back the publication and redirect when a hook fails after redirect insertion", async () => {
     await handle.resetRedirects();
     const created = await handle.payload.create({
-      collection: "fail-publish",
+      collection: "articles",
       data: { slug: "a", _status: "published" },
     });
 
     await expect(
       handle.payload.update({
-        collection: "fail-publish",
+        collection: "articles",
         id: created.id,
         data: { slug: "b" },
         draft: true,
@@ -53,13 +49,22 @@ describe.skipIf(!intDatabaseConfigured)("transactions", () => {
 
     await expect(
       handle.payload.update({
-        collection: "fail-publish",
+        collection: "articles",
         id: created.id,
         data: { _status: "published" },
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("simulated failure after redirect insert");
 
     const redirects = await handle.payload.find({ collection: "redirects", overrideAccess: true });
     expect(redirects.totalDocs).toBe(0);
+
+    const article = await handle.payload.findByID({
+      collection: "articles",
+      id: created.id,
+      draft: false,
+      overrideAccess: true,
+    });
+    expect(article.slug).toBe("a");
+    expect(article._status).toBe("published");
   });
 });

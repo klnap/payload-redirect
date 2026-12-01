@@ -1,13 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { configToSchema } from "@payloadcms/graphql";
 import { graphql as graphqlExecute } from "graphql";
-import {
-  type CollectionConfig,
-  createLocalReq,
-  getPayload,
-  handleEndpoints,
-  type Payload,
-} from "payload";
+import { type CollectionConfig, createLocalReq, getPayload, handleEndpoints } from "payload";
 import {
   createRedirectIntPayload,
   intDatabaseConfigured,
@@ -17,6 +11,11 @@ import { closeTestPostgresPool } from "../helpers/test-postgres";
 
 const PASSWORD = "correct-horse-battery-staple";
 const DENIED = "You are not allowed to perform this action.";
+
+const requiredId = (id: string | number | undefined): string | number => {
+  if (id === undefined) throw new Error("Expected redirect fixture to exist");
+  return id;
+};
 
 const usersCollection: CollectionConfig = {
   slug: "users",
@@ -114,6 +113,13 @@ describe.skipIf(!intDatabaseConfigured)(
       operation: "find" | "create" | "update" | "delete",
       user?: { id: string; role: string },
     ) => {
+      let id: string | number | undefined;
+      if (operation === "update" || operation === "delete") {
+        const { docs } = await handle.payload.find({ collection, overrideAccess: true, limit: 1 });
+        id = docs[0]?.id;
+        if (id === undefined) throw new Error(`Missing ${collection} fixture for ${operation}`);
+      }
+
       try {
         if (operation === "find") {
           await handle.payload.find({
@@ -130,16 +136,10 @@ describe.skipIf(!intDatabaseConfigured)(
             user: user as never,
           });
         } else {
-          const { docs } = await handle.payload.find({
-            collection,
-            overrideAccess: true,
-            limit: 1,
-          });
-          const id = docs[0]?.id;
           if (operation === "update") {
             await handle.payload.update({
               collection,
-              id: id!,
+              id: requiredId(id),
               data: { to: "/changed" },
               overrideAccess: false,
               user: user as never,
@@ -147,7 +147,7 @@ describe.skipIf(!intDatabaseConfigured)(
           } else {
             await handle.payload.delete({
               collection,
-              id: id!,
+              id: requiredId(id),
               overrideAccess: false,
               user: user as never,
             });

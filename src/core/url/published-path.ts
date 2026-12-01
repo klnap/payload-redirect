@@ -65,5 +65,7 @@ export const buildPublishedPath = (
 
   if (localePrefixes === undefined) return resolved;
   if (!code || !Object.hasOwn(localePrefixes, code)) return null;
-  return withPrefix(localePrefixes[code]!, resolved);
+  const prefix = localePrefixes[code];
+  if (typeof prefix !== "string") return null;
+  return withPrefix(prefix, resolved);
 };
