@@ -404,4 +404,4 @@ MIT. See [LICENSE](./LICENSE).
 
 ## Development
 
-See the [Payload Redirect playground](./example/README.md) for the local Payload and Next.js setup.
+See the [Payload Redirect playground](https://github.com/klnap/payload-redirect/tree/main/example) for the local Payload and Next.js setup.
