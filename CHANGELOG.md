@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.13
+
+### Patch Changes
+
+- 1a1d1ce: Ignore runtime-invalid localized path prefixes and link the README to the standalone Payload and Next.js playground. This patch does not change public APIs or redirect ownership, conflict, or locking behavior.
+
 ## 0.4.12
 
 ### Patch Changes
