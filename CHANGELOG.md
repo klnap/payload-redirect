@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.14
+
+### Patch Changes
+
+- 945ab19: Fix publication-driven redirect persistence and graph mutation races, scope the Next.js example to GET and HEAD, and document the verified redirect lifecycle and performance profile.
+
 ## 0.4.13
 
 ### Patch Changes
