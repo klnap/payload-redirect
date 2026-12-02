@@ -1,6 +1,8 @@
 # `@klnap/payload-redirect`
 
-Redirect management for Payload CMS.
+A production-grade, native Payload plugin for manual redirects and automatic redirects after a configured, draft-enabled Collection or Global publishes a changed public path. It records the previous published path as a rule, validates managed redirect writes, and stores rules in Payload's database. Your application owns request matching and HTTP responses.
+
+The package has zero runtime dependencies. PostgreSQL is the verified adapter for transaction-scoped graph coordination and atomic publication plus redirect writes.
 
 ## Quick start
 
@@ -31,6 +33,8 @@ Publish an article, then change its slug and publish again:
 
 The plugin stores the rule. Your application looks it up and sends the response; see [Application integration](#application-integration). Draft edits alone create no rule.
 
+The only runtime export is `redirects()`. Public types describe plugin, Collection, Global, origin, and status-code options; `RedirectStatusCode` is `301 | 302` and `RedirectOrigin` is `manual | auto`.
+
 ## Why?
 
 Published URLs change when editors update content. A changed slug breaks links from search results, social posts, and other sites. Moved pages and campaign links need redirects too, and maintaining each one by hand is easy to forget.
@@ -44,8 +48,9 @@ This plugin records the change automatically when a published path moves. It als
 - Collections and Globals with the same rules.
 - Native Payload localization with one template per locale, or one shared template with locale prefixes.
 - Manual `301` and `302` rules, enabled or disabled, with query strings and fragments.
-- Duplicate sources and loops are rejected. Manual rules are never overwritten by automatic ones.
-- No runtime dependencies beyond the Payload peer.
+- Globally unique normalized sources and enabled redirect cycles are rejected. Manual rules are never overwritten by automatic ones.
+- PostgreSQL graph writes use transaction-scoped coordination and require `READ COMMITTED` transactions.
+- Zero runtime dependencies; Payload is a peer dependency.
 
 ## Installation
 
@@ -123,6 +128,8 @@ custom: {
 Values in `getPath` are not encoded for you. Encode dynamic segments with `encodeURIComponent` when they can contain spaces or reserved characters.
 
 A rule is created only when a publication changes the published path. Draft saves, unchanged republications, and unpublishing create nothing. Existing rules stay when a document is unpublished or deleted. A first publication creates nothing either, because there is no previous path.
+
+The plugin compares the previous published representation with the representation being published. A draft slug that was never public is not used as a redirect source. Payload must still retain the previous published version for the plugin to find its former path.
 
 Full-path tracking uses several fields. A category change then creates a redirect even when the slug stays the same:
 
@@ -233,7 +240,18 @@ For Globals, the same `localePrefixes` apply to the template. `/about` becomes `
 | `/old-guide`   | `/guides/getting-started#installation` | `301`  |
 | `/summer-sale` | `/offers`                              | `302`  |
 
+For example, an editor can create this rule in the redirects collection:
+
+```text
+from:       /old-guide
+to:         /guides/getting-started#installation
+statusCode: 301
+enabled:    true
+```
+
 Use `301` for a permanent move. Use `302` for a temporary destination, such as a seasonal offer. Destinations may include a fragment. Sources may not.
+
+Both `from` and `to` must be site-relative paths such as `/old-guide`. Absolute URLs, protocol-relative URLs, schemes, backslashes, and control characters are rejected. The consuming application still owns request-origin and forwarded-host trust, route matching, and the final HTTP response.
 
 ### Campaign links
 
@@ -251,17 +269,35 @@ The public pathname stays the same. Only the destination carries the parameters.
 Query strings follow these rules:
 
 - Sources and destinations may contain a query string. Matching is exact: `/campaign?ref=sms` is different from `/campaign` and from `/campaign?ref=email`.
+- Parameter order, repeated parameters, empty values, and percent-encoded query values remain part of the stored string. The plugin does not decode, reorder, merge, or forward query parameters.
 - A source and destination can share a pathname when their query strings differ. The application must include the query string in its lookup, shown in [Application integration](#application-integration). Otherwise the landing request matches the campaign rule again.
-- Parameters are not merged, reordered, or forwarded. The destination is the stored `to`.
 - Automatic routes have no query strings. Campaign rules are ordinary manual rules.
+
+Paths are trimmed and stored with a leading slash. Repeated slashes and a trailing slash are collapsed, and literal or percent-encoded dot segments are resolved. Query strings and destination fragments are kept separate from pathname normalization; paths are not generally percent-decoded. Sources cannot contain fragments. A destination fragment is sent in `Location` for the browser, but is not part of the next HTTP request.
 
 Editing or disabling an automatic rule in the Payload Admin turns it into a manual rule, and later publications no longer change it. A manual rule that already owns a source path is never overwritten by an automatic one.
 
+An identical automatic rule is left alone. If a later automatic transition uses the same source as an existing automatic rule, the plugin updates that automatic destination. Automatic rules do not store document ownership. Manually edited or disabled rules become manual and are protected from later automatic changes.
+
+If an automatic transition encounters a manual rule at the same source, it leaves that rule unchanged and skips automatic creation. Automatic transitions never reclaim an ambiguous historical source. A conflicting enabled path that would create a cycle fails validation and rolls back the publication on PostgreSQL.
+
 The plugin stores these rules only. It does not collect attribution data or connect to analytics or advertising tools.
+
+### Graph integrity and transactions
+
+The normalized `from` value is globally unique across the configured redirects collection, including disabled rules. Enabled rules form the graph checked for cycles. A create or update validates the enabled forward path from its proposed source, including the candidate edge, and rejects self-redirects, cycles, and walks that exceed 1,000 edges.
+
+The 1,000-edge boundary applies to that write's forward validation walk. It is not a graph-wide maximum: a new downstream rule can extend a path from an existing predecessor past 1,000 edges. The plugin does not compact chains or reclaim historical paths automatically. An ambiguous conflict is rejected for an editor to resolve deliberately.
+
+Sources share one global uniqueness scope across Collections, Globals, and locales. Disabled rules still reserve their source. Query strings distinguish source keys exactly; destination fragments do not distinguish the subsequent server request.
+
+Cycle validation applies to the proposed forward path through enabled rules. It does not certify or repair unrelated historical corruption, direct SQL writes, application routes, or redirects installed by another system.
+
+On PostgreSQL, manual and automatic graph writes are serialized with a transaction-scoped advisory lock. The lock is acquired before graph and ownership checks. Publication and its generated redirect use the originating Payload request transaction; a rejected redirect transition rolls back the publication. This concurrency guarantee requires PostgreSQL, an active Payload transaction, and `READ COMMITTED` isolation. Redirect writes fail closed if the PostgreSQL transaction is absent or uses another isolation level. Other adapters do not have the same verified graph-write guarantee. See [Failure semantics](./docs/FAILURE_SEMANTICS.md).
 
 ## Application integration
 
-The plugin stores rules and never sends a response. The example below is verified by `tests/integration/nextjs-proxy-example.test.ts`: the test runs this proxy function against a PostgreSQL fixture with real Next.js request and response objects. It does not start a Next.js server or check your `matcher`. How your application serves redirects is up to you. Your application looks each request up and redirects. The example below is for Next.js 16 (`src/proxy.ts`); the same logic works in any framework that can call the Payload Local API.
+The plugin stores rules and never sends a response. The repository test `tests/integration/nextjs-proxy-example.test.ts` exercises the proxy function against PostgreSQL with real Next.js request and response objects, but does not start a server or verify your `matcher`. The 0.4.13 candidate was also checked in a production Next.js 16.4.6 application backed by live Payload and PostgreSQL, with Chromium navigation. Your application owns the matcher and final response. The example below is for Next.js 16 (`src/proxy.ts`); other frameworks can use the same Payload lookup pattern.
 
 ```ts
 // src/proxy.ts
@@ -275,6 +311,8 @@ function normalizeRequestPath(pathname: string): string {
 }
 
 export async function proxy(request: NextRequest) {
+  if (request.method !== "GET" && request.method !== "HEAD") return NextResponse.next();
+
   const { search } = request.nextUrl;
   const from = normalizeRequestPath(request.nextUrl.pathname) + search;
 
@@ -305,16 +343,25 @@ export const config = {
 };
 ```
 
+The example queries enabled rules only. Disabled rules and requests without an exact matching rule continue through the application with `NextResponse.next()`.
+
 `@payload-config` is the alias that the Payload Next.js template sets up. It points to your `payload.config.ts`. If you renamed the redirects collection with `overrides.slug`, use that slug here.
 
 How the lookup matches:
 
 - The lookup is exact. It joins the normalized pathname and the query string (`request.nextUrl.search`, which includes the leading `?`). `/campaign?ref=sms` matches only that query string.
+- The lookup is exact on the query string that `request.nextUrl` exposes. Next.js normalizes Proxy requests by default; `skipProxyUrlNormalize: true` preserves the incoming URL, but also exposes internal query parameters such as `_rsc`. If an application depends on distinctions in the original query encoding, verify its production navigation behavior before enabling that option.
 - The path is not decoded. A browser always sends encoded characters, so store the encoded form of a path: a rule for `/café` must be stored as `/caf%C3%A9`.
 - Trailing slashes and repeated slashes are normalized the same way the plugin stores paths, so `/articles/hello-world/` matches `/articles/hello-world`.
 - Next.js may already redirect some URLs before `proxy.ts` runs, for example to add or remove a trailing slash.
 
 A pathname-only rule does not match a request with extra query parameters. If you want generic pathname rules to apply to any query string, add a second lookup in your application after the exact one, and make sure the redirect cannot repeat. Keep the exact match first. The plugin does not provide this fallback.
+
+The reference proxy only looks up redirects for `GET` and `HEAD`; other methods continue to the application without a redirect lookup. Your application owns the Proxy matcher and method policy. Locale prefixes in routes also belong to your application and must agree with the paths stored by the plugin. A 301 can be cached heuristically, so changing or deleting a rule does not purge browser or CDN caches. Cache policy and invalidation remain application responsibilities.
+
+### Performance summary
+
+In the bounded PostgreSQL profile, median plugin update time was 24.32 ms versus 17.03 ms for native Payload on unchanged paths at 1,000 rules, and 26.91 ms versus 17.24 ms at 10,000. Published-path transitions measured 34.39 ms versus 16.28 ms and 35.18 ms versus 17.55 ms, respectively. These additional reads, graph checks, coordination, and rule writes are intentional correctness work; unchanged-path updates made zero redirect-table queries. Point lookups used the source index and measured 1.62 ms at 1,000 rules and 1.26 ms at 10,000. See the [complete profile and reproduction steps](./docs/performance.md); these measurements are not performance guarantees.
 
 ## Configuration and access control
 
@@ -367,14 +414,20 @@ Your application's lookup in [Application integration](#application-integration)
 
 ## Compatibility and documentation
 
-| Requirement                  | Support                                                                                                                                                                      |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node.js                      | `^22.23.5`, `^24.22.3`, or `>=26.13.1`, as declared in `engines`.                                                                                                            |
-| Payload                      | Declared peer range `>=3.94.1 <4`. The test suite runs against Payload `3.94.1`, the version in the development dependencies. Other 3.x versions are not tested.             |
-| PostgreSQL                   | `@payloadcms/db-postgres` peer `>=3.94.1 <4`. The integration tests run against PostgreSQL 16. Redirect graph writes are serialized with a transaction-scoped advisory lock. |
-| Other database adapters      | Not tested. No concurrency guarantee is claimed for them.                                                                                                                    |
-| Localized publication status | Payload's experimental `localizeStatus`. The plugin follows the per-locale publication status Payload stores; see [Limitations](#limitations).                               |
-| Application framework        | The rule store is framework-independent. The lookup example targets Next.js 16.                                                                                              |
+| Requirement                  | Declared range or verified environment                                                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js                      | `^22.23.5`, `^24.22.3`, or `>=26.13.1`; packed ESM import verified on 22.23.5, 24.22.3, and 26.13.1.                                                                |
+| Payload                      | Peer range `>=3.94.1 <4`; tested on 3.94.1 and 3.94.2. The Payload packages used in each test application were version-aligned.                                     |
+| PostgreSQL adapter           | `@payloadcms/db-postgres` peer range `>=3.94.1 <4`; atomic graph coordination tested with PostgreSQL 16 and 17. Requires an active transaction at `READ COMMITTED`. |
+| Next.js example              | Production build verified with Next.js 16.4.6 and Chromium. Other frameworks remain free to implement lookup and response handling.                                 |
+| Other database adapters      | Not verified for concurrent graph integrity. No equivalent advisory-lock guarantee is claimed.                                                                      |
+| Localized publication status | Payload's experimental per-locale status behavior is used as provided by Payload; see [Limitations](#limitations).                                                  |
+
+These are representative tested versions, not exhaustive guarantees for every version in the peer and engine ranges. The package requires `payload`; `@payloadcms/db-postgres` is an optional peer for PostgreSQL applications.
+
+### Existing applications
+
+The final candidate was installed over the published 0.4.13 package in a disposable Payload 3.94.2/PostgreSQL application containing nine manual, automatic, disabled, localized, chained, and query-specific rules. The before/after redirect records and relevant schema snapshot matched, so that upgrade required no schema or data migration. A new published-path transition worked, and a cycle conflict rolled back transactionally. This verifies that candidate and setup only; it is not a migration guarantee for every earlier package version. Use Payload's native migration workflow and inspect application-specific schema changes when upgrading. The plugin does not rewrite historical redirect data automatically.
 
 ### Limitations
 
@@ -383,6 +436,7 @@ Your application's lookup in [Application integration](#application-integration)
 - Restoring an older version publishes it and creates a rule. The restore is rejected when that rule would close a loop with enabled rules.
 - Changes to the route configuration are not compared with old content paths. Edit manual rules for those.
 - Source paths are unique across all Collections and Globals, and rules have no locale, domain, or host scope.
+- Enabled stored chains are preserved rather than compacted. Validation walks forward from the proposed source, counts the candidate edge, and refuses a walk that exceeds 1,000 hops. This is a per-write traversal bound, not a graph-wide maximum: a downstream rule can extend paths from existing predecessors. Removing or changing a 301 rule does not clear copies already cached by browsers or CDNs.
 - Loop detection covers enabled stored rules. It cannot see loops created by host routing, external redirects, or browser URL equivalence.
 - Request matching, caching, and HTTP responses belong to your application. Lookups run on every matched request, so keep the matcher narrow.
 - Localized publication status depends on Payload's experimental feature. This package's coverage of it is limited to the cases described in its tests.
@@ -391,12 +445,16 @@ Your application's lookup in [Application integration](#application-integration)
 ### Documentation
 
 - [Failure semantics](./docs/FAILURE_SEMANTICS.md): exact behavior for each configuration and write error.
+- [Performance profile](./docs/performance.md): bounded PostgreSQL measurements, query plans, memory observations, and reproduction steps.
 - [Releasing](https://github.com/klnap/payload-redirect/blob/main/docs/RELEASING.md): release process for maintainers.
 - [Contributing](https://github.com/klnap/payload-redirect/blob/main/CONTRIBUTING.md): development setup and checks.
 - [Security policy](https://github.com/klnap/payload-redirect/blob/main/SECURITY.md): how to report vulnerabilities.
 - [Payload content localization](https://payloadcms.com/docs/configuration/localization)
 - [Payload drafts and versions](https://payloadcms.com/docs/versions/drafts)
 - [Payload Local API](https://payloadcms.com/docs/local-api/overview)
+- [Payload database transactions](https://payloadcms.com/docs/database/transactions)
+- [Next.js Proxy](https://nextjs.org/docs/app/api-reference/file-conventions/proxy)
+- [Next.js `skipProxyUrlNormalize`](https://nextjs.org/docs/app/api-reference/config/next-config-js/skipProxyUrlNormalize)
 
 ## License
 

@@ -280,7 +280,7 @@ describe("createDuplicateBeforeChange chain loops", () => {
   });
 
   it("accepts a chain of exactly MAX_REDIRECT_CHAIN_HOPS rules", async () => {
-    const { req } = buildReq({ "/b": { to: "/c0" }, ...chainOf(MAX_REDIRECT_CHAIN_HOPS - 1) });
+    const { req } = buildReq({ "/b": { to: "/c0" }, ...chainOf(MAX_REDIRECT_CHAIN_HOPS - 2) });
     const data = { from: "/a", to: "/b", enabled: true };
 
     await expect(
@@ -289,7 +289,10 @@ describe("createDuplicateBeforeChange chain loops", () => {
   });
 
   it("rejects a chain beyond the hard cap as unverifiable", async () => {
-    const { req, find } = buildReq({ "/b": { to: "/c0" }, ...chainOf(MAX_REDIRECT_CHAIN_HOPS) });
+    const { req, find } = buildReq({
+      "/b": { to: "/c0" },
+      ...chainOf(MAX_REDIRECT_CHAIN_HOPS - 1),
+    });
 
     await expect(
       createDuplicateBeforeChange()({
@@ -298,7 +301,7 @@ describe("createDuplicateBeforeChange chain loops", () => {
         operation: "create",
       } as never),
     ).rejects.toThrow("The following field is invalid: to");
-    expect(find).toHaveBeenCalledTimes(MAX_REDIRECT_CHAIN_HOPS + 2);
+    expect(find).toHaveBeenCalledTimes(MAX_REDIRECT_CHAIN_HOPS + 1);
   });
 });
 

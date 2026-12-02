@@ -43,6 +43,8 @@ export type RedirectIntHandle = {
 };
 
 export type HarnessOptions = {
+  queryLog?: (query: string, params: unknown[]) => void;
+  redirectPlugin?: boolean;
   collections?: CollectionConfig[];
   globals?: GlobalConfig[];
   pluginCollection?: CollectionConfig;
@@ -137,29 +139,33 @@ export async function createRedirectIntPayload(
       db: postgresAdapter({
         idType: "uuid",
         pool: { connectionString },
+        ...(options.queryLog ? { logger: { logQuery: options.queryLog } } : {}),
         push: true,
       }),
-      plugins: [
-        redirects({
-          overrides: {
-            ...options.redirectOverrides,
-            ...(options.pluginCollection
-              ? {
-                  slug: options.pluginCollection.slug,
-                  labels: options.pluginCollection.labels,
-                }
-              : {}),
-          },
-          localePrefixes: options.localePrefixes,
-        }),
-      ],
+      plugins:
+        options.redirectPlugin === false
+          ? []
+          : [
+              redirects({
+                overrides: {
+                  ...options.redirectOverrides,
+                  ...(options.pluginCollection
+                    ? {
+                        slug: options.pluginCollection.slug,
+                        labels: options.pluginCollection.labels,
+                      }
+                    : {}),
+                },
+                localePrefixes: options.localePrefixes,
+              }),
+            ],
     });
 
     const payload = new BasePayload();
     await payload.init({ config });
 
     async function resetRedirects() {
-      await wipeCollection(payload, redirectsSlug);
+      if (payload.collections[redirectsSlug]) await wipeCollection(payload, redirectsSlug);
     }
 
     async function resetArticles() {
