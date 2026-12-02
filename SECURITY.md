@@ -32,6 +32,8 @@ versions or dependency paths change. All other high and critical advisories rema
 | GHSA-7c32-79xj-j3jp | `tar@7.5.23`             | `npm@12.2.3` → `tar`   |
 | GHSA-72fp-85cc-g945 | `tar@7.5.23`             | `npm@12.2.3` → `tar`   |
 | GHSA-ph3c-p786-j4rp | `tar@7.5.23`             | `npm@12.2.3` → `tar`   |
+| GHSA-xm6h-2993-3ch9 | `tar@7.5.23`             | `npm@12.2.3` → `tar`   |
+| GHSA-9hmx-4f52-v64x | `tar@7.5.23`             | `npm@12.2.3` → `tar`   |
 
 The recorded paths from the project development dependency are:
 

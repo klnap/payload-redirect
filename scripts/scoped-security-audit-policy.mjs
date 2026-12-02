@@ -20,6 +20,8 @@ export const npmTarException = {
     "GHSA-7c32-79xj-j3jp",
     "GHSA-72fp-85cc-g945",
     "GHSA-ph3c-p786-j4rp",
+    "GHSA-xm6h-2993-3ch9",
+    "GHSA-9hmx-4f52-v64x",
   ],
 };
 
