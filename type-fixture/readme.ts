@@ -1,4 +1,4 @@
-// Mirrors the TypeScript examples in README.md. Checked against dist types by tsconfig.type-fixture.json.
+// Type-checks the Payload configuration examples shown in README.md.
 import {
   type RedirectCollectionOptions,
   type RedirectGlobalOptions,
@@ -11,7 +11,7 @@ import { buildConfig, type CollectionConfig, type GlobalConfig } from "payload";
 declare module "payload" {
   interface GeneratedTypes {
     collections: {
-      articles: { id: string; title: string; slug: string; category: string };
+      articles: { id: string; slug: string; category: string };
       redirects: {
         id: string;
         from: string;
@@ -21,86 +21,63 @@ declare module "payload" {
         origin: "manual" | "auto";
       };
     };
-    globals: {
-      about: { slug: string };
-    };
+    globals: { about: { slug: string } };
     locale: "en" | "fr" | "de";
   }
 }
 
-// Quick start.
-export const quickStart = buildConfig({
+// Manual redirect registration and the README quick start.
+export const config = buildConfig({
   secret: "readme-secret",
   editor: lexicalEditor(),
   db: postgresAdapter({ pool: { connectionString: "postgres://localhost/readme" } }),
-  plugins: [
-    redirects({
-      collections: {
-        articles: { path: "/articles/[slug]" },
-      },
-    }),
-  ],
+  plugins: [redirects()],
 });
 
-// Automatic redirects: Collection.
+// Collection-local automatic redirects.
 export const Articles: CollectionConfig = {
   slug: "articles",
   versions: { drafts: true },
-  admin: { useAsTitle: "title" },
   fields: [
-    { name: "title", type: "text", required: true },
-    { name: "slug", type: "text", required: true },
-  ],
-  custom: {
-    redirect: {
-      path: "/articles/[slug]",
-    } satisfies RedirectCollectionOptions<"articles">,
-  },
-};
-
-export const ArticlesWithGetPath: CollectionConfig = {
-  slug: "articles",
-  versions: { drafts: true },
-  fields: [
-    { name: "title", type: "text", required: true },
     { name: "slug", type: "text", required: true },
     { name: "category", type: "text", required: true },
   ],
   custom: {
     redirect: {
-      getPath: ({ doc }) => (doc.category === "interviews" ? `/interviews/${doc.slug}` : null),
+      path: "/articles/[category]/[slug]",
     } satisfies RedirectCollectionOptions<"articles">,
   },
 };
 
-// Automatic redirects: Global.
+// Global-local automatic redirects.
 export const About: GlobalConfig = {
   slug: "about",
   versions: { drafts: true },
-  fields: [{ name: "slug", type: "text", required: true }],
+  fields: [{ name: "slug", type: "text" }],
   custom: {
-    redirect: {
-      path: "/[slug]",
-    } satisfies RedirectGlobalOptions<"about">,
+    redirect: { path: "/[slug]" } satisfies RedirectGlobalOptions<"about">,
   },
 };
 
-// Localization.
+// Central configuration replaces local custom.redirect options.
+export const central = redirects({
+  collections: { articles: { path: "/articles/[slug]" } },
+  globals: { about: { path: "/[slug]" } },
+});
+
+// Native Payload localization with per-locale path templates and prefixes.
 export const localized = buildConfig({
   secret: "readme-secret",
   editor: lexicalEditor(),
   db: postgresAdapter({ pool: { connectionString: "postgres://localhost/readme" } }),
-  localization: {
-    locales: ["en", "fr", "de"],
-    defaultLocale: "en",
-  },
+  localization: { locales: ["en", "fr", "de"], defaultLocale: "en" },
   collections: [
     {
       slug: "articles",
       versions: { drafts: true },
       fields: [
-        { name: "title", type: "text", required: true, localized: true },
         { name: "slug", type: "text", required: true, localized: true },
+        { name: "category", type: "text", required: true },
       ],
       custom: {
         redirect: {
@@ -113,50 +90,13 @@ export const localized = buildConfig({
       },
     },
   ],
-  plugins: [
-    redirects({
-      localePrefixes: { en: "", fr: "/fr", de: "/de" },
-    }),
-  ],
+  plugins: [redirects({ localePrefixes: { en: "", fr: "/fr", de: "/de" } })],
 });
 
-// Options and access.
-export const withOverrides = buildConfig({
-  secret: "readme-secret",
-  editor: lexicalEditor(),
-  db: postgresAdapter({ pool: { connectionString: "postgres://localhost/readme" } }),
-  plugins: [
-    redirects({
-      overrides: {
-        slug: "url-redirects",
-        admin: { group: "Settings" },
-        fields: ({ defaultFields }) => [...defaultFields, { name: "editorNote", type: "textarea" }],
-      },
-    }),
-  ],
-});
-
-export const publicRead = buildConfig({
-  secret: "readme-secret",
-  editor: lexicalEditor(),
-  db: postgresAdapter({ pool: { connectionString: "postgres://localhost/readme" } }),
-  plugins: [
-    redirects({
-      overrides: {
-        access: {
-          read: () => true,
-        },
-      },
-    }),
-  ],
-});
-
-export const central = redirects({
-  collections: {
-    articles: { path: "/articles/[slug]" },
+// Native Payload collection customization.
+export const withOverrides = redirects({
+  overrides: {
+    slug: "url-redirects",
+    fields: ({ defaultFields }) => [...defaultFields, { name: "note", type: "textarea" }],
   },
-  globals: {
-    about: { path: "/[slug]" },
-  },
-  localePrefixes: { en: "", fr: "/fr", de: "/de" },
 });

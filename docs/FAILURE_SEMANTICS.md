@@ -1,143 +1,68 @@
-# Failure semantics — `@klnap/payload-redirect`
+# Failure semantics
 
-This document records observable configuration, validation, and publication behavior.
+This guide describes cases where configuration, publication, or redirect writes are skipped or rejected. The README covers setup and the supported product boundary.
 
-## Plugin configuration
+## Configuration
 
-| Condition                                                  | Result                                                                                          |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `redirects()` is not registered                            | Payload config has no redirects collection or automatic publication hooks.                      |
-| The redirects collection slug already exists               | Plugin config throws and names the colliding slug.                                              |
-| `redirects()` is registered more than once                 | Plugin config throws; register it once.                                                         |
-| `overrides.fields` changes a required field type           | Plugin config throws before Payload builds. Missing required fields are restored from defaults. |
-| A Collection or Global has no redirect configuration       | The entity is left unchanged; no publication hook is added.                                     |
-| Central options name an unregistered Collection or Global  | Plugin configuration throws and names the entity.                                               |
-| A configured Collection or Global has no `versions.drafts` | Plugin configuration throws and names the entity.                                               |
-| Path config has unsupported options or multiple strategies | Plugin configuration throws before Payload builds.                                              |
-| Locale map omits or adds a Payload locale                  | Plugin configuration throws and names invalid locales.                                          |
-| Automatic generation is disabled                           | No automatic hook is added; manual rules remain available.                                      |
-| A Global defines `custom.redirect`                         | The plugin appends its Global publication hook and preserves existing hooks.                    |
+| Condition                                                                  | Result                                                                                       |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Plugin missing or registered more than once                                | Payload has no redirects collection/hooks, or configuration fails on duplicate registration. |
+| Redirect collection slug collides with an existing Collection              | Configuration fails and identifies the collision.                                            |
+| Configured Collection or Global does not exist or has no `versions.drafts` | Configuration fails before Payload starts.                                                   |
+| Path options are invalid, conflicting, or refer to unknown locales         | Configuration fails with the entity or locale identified.                                    |
+| No path configuration, or automatic generation is disabled                 | No publication hook is added; manual redirect management remains available.                  |
+| Override changes a required redirect field incompatibly                    | Configuration fails; required fields are retained.                                           |
+
+Existing hooks are preserved when the plugin adds its publication hook. Central `collections` or `globals` configuration replaces that entity's `custom.redirect` configuration.
 
 ## Publication lifecycle
 
-Automatic generation compares published representations. A draft path is not a public source path.
+The source is resolved from the previously published representation, not an intermediate draft.
 
-| Operation                         | Previous published path | Path being published | Redirect effect                                                                         |
-| --------------------------------- | ----------------------- | -------------------- | --------------------------------------------------------------------------------------- |
-| First publication                 | None                    | `/a`                 | No rule; there is no previous public path.                                              |
-| Draft edit or autosave            | `/a`                    | Draft-only `/b`      | No rule; `/b` was not published.                                                        |
-| Publish changed path              | `/a`                    | `/b`                 | Create or reconcile the automatic `/a` rule to `/b` with status `301`.                  |
-| Republish unchanged path          | `/b`                    | `/b`                 | No redirect mutation; intentionally deleted rules are not recreated.                    |
-| Publish one localized path change | `/fr/a`                 | `/fr/b`              | Process the changed, published locale only. Other unchanged locales get no rule.        |
-| Unpublish or delete content       | Existing path           | None                 | Create no rule; keep existing redirect rules.                                           |
-| Restore an older version          | Current published path  | Restored path        | Treat as a publication transition. Reject if the resulting enabled walk closes a cycle. |
+| Operation                | Redirect effect                                                             |
+| ------------------------ | --------------------------------------------------------------------------- |
+| First publication        | None; there is no previous public path.                                     |
+| Draft save or autosave   | None; the edited path has not been published.                               |
+| Published path changes   | Create an automatic `301` from the previous published path to the new path. |
+| Unchanged republication  | No redirect mutation; intentionally deleted rules are not recreated.        |
+| Unpublish or delete      | Create no rule; existing rules remain.                                      |
+| Restore an older version | Treat as a publication transition; reject if it creates a cycle.            |
 
-For localized fields, path resolution disables Payload fallback. A missing locale slug is skipped instead of borrowing another locale's value. With Payload's experimental localized publication status enabled, only locales whose published version changes in the operation are processed. Payload owns the version and localized-status behavior; the plugin uses retained published versions and does not maintain a second history.
+For localized fields, path resolution disables Payload fallback. A missing locale value is skipped rather than borrowed from another locale. With Payload's experimental localized publication status, only changed published locales are processed as supported by Payload. Payload owns version retention and localized-status behavior; the plugin keeps no separate history. If the previous published version is no longer retained, the plugin does not invent its old path.
 
 ## Ownership and conflicts
 
-| Existing rule                                            | Proposed operation               | Result                                                                                                  |
-| -------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| No rule at source                                        | Automatic publication transition | Create an enabled automatic `301` rule.                                                                 |
-| Identical automatic rule                                 | Repeated transition              | Skip the write.                                                                                         |
-| Automatic rule at the same source, different destination | New automatic transition         | Update its destination and keep it automatic. Automatic records do not persist document ownership.      |
-| Manual rule at the automatic source                      | Automatic publication transition | Skip automatic creation and leave the manual rule untouched. The content publication may still succeed. |
-| Any rule already uses the source                         | Manual create or source change   | Reject duplicate normalized `from`; the database unique constraint reserves disabled sources too.       |
-| Automatic rule edited or disabled by an editor           | Later automatic transition       | The editor action changes ownership to manual; later automatic writes leave it alone.                   |
+| Existing rule at source                        | Operation                      | Result                                                                                |
+| ---------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------- |
+| None                                           | Automatic transition           | Create an enabled automatic `301`.                                                    |
+| Identical automatic rule                       | Repeated transition            | Leave it unchanged.                                                                   |
+| Automatic rule with another destination        | Automatic transition           | Update its destination. Automatic records do not persist document ownership.          |
+| Manual rule                                    | Automatic transition           | Leave it unchanged and skip automatic creation; publication may succeed.              |
+| Any rule, including disabled                   | Manual create or source change | Reject duplicate normalized source.                                                   |
+| Automatic rule edited or disabled by an editor | Later automatic transition     | Editing or disabling changes origin to manual; later automatic writes leave it alone. |
 
-The plugin does not infer that a historical automatic rule belongs to the current document. If an old path is redirected onward and returning to it would close a cycle, publication fails and the conflicting rule must be resolved deliberately. No historical rule is deleted or reclaimed automatically.
+The plugin does not infer that a historical automatic rule belongs to a document. If returning to an old path would create a cycle, publication fails and the conflicting rule must be resolved deliberately in the redirects collection. The plugin does not delete or reclaim historical rules.
 
-## Redirect collection writes
+## URL and graph validation
 
-`from` and `to` must be non-empty site-relative paths. Absolute and protocol-relative URLs,
-schemes, backslashes, and control characters are rejected. The plugin normalizes them before
-checking duplicates and loops.
+Sources and destinations must be non-empty site-relative paths. Absolute URLs, protocol-relative URLs, schemes, backslashes, and control characters are rejected. Path normalization trims whitespace, adds a leading slash, collapses repeated and trailing slashes, and resolves literal or percent-encoded dot segments. Paths are not generally percent-decoded.
 
-Source identity is the normalized `from` string, including its exact query string. Parameter order,
-repeated parameters, and encoding are not canonicalized. A source cannot contain a fragment; a
-destination fragment is preserved for the browser but removed from the next server-side request key.
-Enabled rules only participate in cycle validation; disabled rules still reserve their globally
-unique source.
+The normalized `from` string is the global source key across Collections, Globals, and locales. Its exact query string participates in identity: parameter order, repeated parameters, empty values, and percent encoding are preserved. Sources cannot contain fragments. Destination fragments are preserved for the browser but are not part of the next server request key. Disabled rules do not participate in cycle checks but still reserve their source.
 
-Collection and field authorization use Payload's native defaults and consumer overrides. Trusted
-automatic redirect operations use Local API `overrideAccess: true`; their request-context marker
-tracks rule origin and recursion only. Ordinary REST, GraphQL, and user-scoped Local API operations
-remain subject to their configured access rules.
+| Failure                                                                                     | Result                                                                    |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Duplicate normalized source                                                                 | Payload validation error on `from`.                                       |
+| Invalid source, destination, status, or origin                                              | Payload field validation error.                                           |
+| Proposed enabled forward walk returns to its source, enters a cycle, or exceeds 1,000 edges | Reject the write; traversal exhaustion is not treated as proof of safety. |
+| Automatic source belongs to a manual rule                                                   | Skip the automatic write without changing the manual rule.                |
+| Generated source and destination normalize to the same path                                 | Do not write a redirect.                                                  |
 
-| Condition                                                                       | Result                                                         |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Duplicate normalized `from`                                                     | Payload validation error on `from`.                            |
-| The enabled forward validation walk from the proposed source exceeds 1,000 hops | Payload validation error on `to`.                              |
-| `statusCode` is not `301` or `302`                                              | Payload field validation error.                                |
-| `to` is missing or invalid                                                      | Payload field validation error.                                |
-| `origin` is invalid                                                             | Payload field validation error.                                |
-| A manual rule already owns an automatic source path                             | Automatic write is skipped; the manual rule remains unchanged. |
-| An existing automatic rule has the same source but another destination          | The automatic rule is updated to the new destination.          |
-| A rule with the same source is disabled                                         | The source is still reserved by uniqueness.                    |
+The 1,000-edge boundary counts the proposed edge and bounds only the forward validation walk for that write. It is not a graph-wide maximum: a downstream write can extend paths from existing predecessors beyond the boundary. The validator does not scan or repair unrelated historical corruption, application routes, external redirects, reverse proxies, or CDN rules. Chains are not compacted because changing status, query, fragment, ownership, or a cached permanent response can change behavior.
 
-Internal writes carry server-side request context and pass the originating `req` to nested Payload
-operations so redirect changes share the content operation's active transaction. PostgreSQL uses
-a transaction-scoped advisory lock before graph and ownership reads. This is the verified
-concurrency boundary: an active Payload PostgreSQL transaction at `READ COMMITTED`. Redirect
-collection create/update operations fail closed when that transaction is unavailable or has another
-isolation level. The lock is released by PostgreSQL on commit, rollback, or session termination.
-Other adapters do not claim the same concurrent-write guarantee.
+## Access and transactions
 
-## Published paths
+The redirects collection uses Payload's access control and field access. Anonymous access is not enabled by default. Automatic writes use trusted server-side Local API operations; ordinary REST, GraphQL, and user-scoped Local API calls remain subject to configured access rules.
 
-Automatic rules use one of `path`, `paths`, or `getPath`, configured centrally or in
-`custom.redirect`. Central configuration replaces local configuration.
+On PostgreSQL, graph writes acquire a transaction-scoped advisory lock before graph and ownership checks. Automatic redirect writes receive the originating request so the redirect and publication share the active transaction. A missing transaction or isolation level other than `READ COMMITTED` fails closed. PostgreSQL releases the lock on commit, rollback, or session termination. Other adapters do not have this verified concurrent graph-write guarantee.
 
-| Condition                                                   | Result                                                                        |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| No matching path configuration                              | Automatic generation is not registered for that Collection or Global.         |
-| Template value is missing or unsafe                         | That locale's publication transition is skipped.                              |
-| `getPath` returns `null` or a non-site-relative path        | That locale's transition is skipped.                                          |
-| `getPath` returns a non-string value                        | That locale's transition is skipped.                                          |
-| Locale is absent                                            | A shared `path` works without a prefix map; localized `paths` cannot resolve. |
-| Locale is missing from a configured prefix map              | Plugin configuration fails before Payload builds.                             |
-| Generated source and destination normalize to the same path | No redirect is written.                                                       |
-
-Draft saves, first publications, unpublishes, and deletions create no automatic rules. Existing
-redirects remain when a document is unpublished or deleted.
-
-A publication writes a rule only when it changes the published path. The source is the path of
-the published version immediately before it. Republishing an unchanged path writes nothing: a rule
-an editor deleted stays deleted, and an enabled rule is left as it is. Editing or disabling an
-automatic rule changes its origin to `manual`, so the plugin never re-enables a rule an editor
-turned off.
-
-An automatic write skips a source path owned by a manual rule. Editing an automatic rule changes
-its origin to `manual`, so later publications do not update it. A path-template change does not
-migrate historical rules.
-
-If a generated rule would close a loop, validation rejects the redirect write and the publication
-fails. The collection has one globally unique `from` field and no locale or hostname scope; two
-localized routes cannot own the same source path with different destinations.
-
-If a document returns to a historical path that still has an enabled redirect, the new rule may
-close a cycle. Publication then fails; the plugin does not delete or reclaim the old rule. Resolve
-the conflicting rule deliberately in the redirects collection before publishing again. Removing a
-301 rule from the database cannot purge a response already cached by a browser or CDN.
-
-The 1,000-hop limit bounds the enabled forward walk from the proposed source during validation,
-including the proposed edge. It does not scan every predecessor: adding a rule at the end of a chain
-can lengthen paths from existing sources beyond 1,000 hops. Existing chains are not compacted:
-changing status codes, queries, fragments, ownership, or cached 301 responses can make flattening a
-chain observably different.
-
-The traversal follows the same exact normalized source keys used for lookup. It detects a self-loop,
-a path back to the proposed source, or a walk that enters an existing cycle. If it cannot prove the
-walk valid within 1,000 edges, it rejects the write rather than treating traversal exhaustion as
-evidence that the graph is safe. This guarantee covers only the managed redirect collection, not
-application routes, external redirects, reverse proxies, or CDN rules.
-
-On PostgreSQL, a publication that fails redirect validation or graph coordination rolls back with
-its automatic redirect writes. This is transaction atomicity for the Payload database operation; it
-does not invalidate browser/CDN caches or coordinate with external routing systems.
-
-## Adapter boundary
-
-PostgreSQL is the supported adapter for atomic graph validation and writes. SQLite, MongoDB, and
-other adapters may provide Payload transactions, but this package does not assume their locking
-semantics match PostgreSQL advisory locks.
+Validation failure rolls back the originating PostgreSQL publication and its automatic writes. This does not invalidate browser or CDN caches for previously returned `301` responses.
