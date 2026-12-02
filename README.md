@@ -4,7 +4,7 @@ Automatic and manual redirects for Payload CMS. Tracks published path changes ac
 
 ## Features
 
-- Creates a permanent `301` rule when a published path changes; draft edits and unchanged paths do not create rules.
+- Automatically manages permanent `301` redirects for published path changes when prior publication history is available, while preserving manual rules.
 - Provides a Payload Admin collection for manual `301` and temporary `302` rules.
 - Supports Payload localization, query-specific sources, destination fragments, and custom path resolvers.
 - Protects manual rules, enforces normalized source uniqueness, and validates redirect cycles.
@@ -50,7 +50,8 @@ const Articles: CollectionConfig = {
   slug: "articles",
   versions: { drafts: true },
   fields: [
-    /* title, slug, category */
+    { name: "slug", type: "text", required: true },
+    { name: "category", type: "text", required: true },
   ],
   custom: {
     redirect: {
@@ -107,11 +108,11 @@ Payload fallback values are not used to invent a missing locale path. See [confi
 | ------------------------ | ----------------------------------------------------------------------------------------- |
 | `collections`, `globals` | Automatic path configuration by entity slug. Choose one of `path`, `paths`, or `getPath`. |
 | `localePrefixes`         | Optional per-locale prefixes for templates.                                               |
-| `overrides`              | Native options for the plugin-owned redirects Collection.                                 |
+| `overrides`              | Customize the generated redirects collection.                                             |
 
 `path` is a template such as `/articles/[slug]`; `paths` maps locale codes to templates; `getPath` resolves a path from the document and locale. Central configuration takes precedence over `custom.redirect`.
 
-Use the native Payload collection override to rename the collection or add fields:
+Customize the generated redirects collection using `overrides`. This follows Payload plugin conventions; `overrides` is not a native `CollectionConfig` property.
 
 ```ts
 redirects({
@@ -124,13 +125,13 @@ redirects({
 
 The collection uses Payload access control; anonymous access is disabled by default. Keep lookups server-side unless public reads are required.
 
-Published transitions compare the prior published path with the new published path. First publication, draft saves, unchanged republication, unpublishing, and deletion create no automatic rule. Editing or disabling an automatic rule makes it manual; later publication does not overwrite that editorial choice. Generated redirects share the content transaction; on PostgreSQL, rejected graph validation rolls back the publication. Graph writes require an active PostgreSQL transaction at `READ COMMITTED`; other adapters do not have the same verified concurrency guarantee.
+Published transitions compare the prior published path with the new published path. First publication, draft saves, unchanged republication, unpublishing, and deletion create no automatic rule. If a source is already occupied by a manual rule, the plugin leaves it unchanged and skips automatic creation; graph conflicts such as cycles are rejected without reclaiming historical rules. Editing or disabling an automatic rule makes it manual; later publication does not overwrite that editorial choice. Generated redirects share the content transaction; on PostgreSQL, rejected graph validation rolls back the publication. Graph writes require an active PostgreSQL transaction at `READ COMMITTED`; other adapters do not have the same verified concurrency guarantee.
 
 Normalized source paths are globally unique, including disabled rules. Enabled rules are checked for cycles on each write. The 1,000-edge limit bounds the proposed source's forward validation walk; it is not a graph-wide depth limit. Conflicts that cannot be resolved safely are rejected without reclaiming historical rules. See [failure semantics](./docs/FAILURE_SEMANTICS.md) for exact behavior.
 
 ## Application integration
 
-The library stores and validates rules; it does not match requests or send HTTP responses. The consuming application looks up enabled rules by exact normalized source and applies the stored destination and status; slash and dot segments are normalized, while query order, repetition, empty values, and encoding remain exact. Request methods, route matching, locale prefixes, and browser or CDN caching remain application responsibilities; see the [executable Next.js reference](https://github.com/klnap/payload-redirect/blob/main/example/next/src/proxy.ts).
+The library stores and validates rules; it does not match requests or send HTTP responses. Redirect sources and destinations must be site-relative paths; external URLs are not supported. The consuming application looks up enabled rules by exact normalized source and applies the stored destination and status; slash and dot segments are normalized, while query order, repetition, empty values, and encoding remain exact. Destination fragments are preserved. Request methods, route matching, locale prefixes, and browser or CDN caching remain application responsibilities; see the [executable Next.js reference](https://github.com/klnap/payload-redirect/blob/main/example/next/src/proxy.ts).
 
 ## Compatibility
 
