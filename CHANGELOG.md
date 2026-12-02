@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.16
+
+### Patch Changes
+
+- 8af3ad0: Clarify published-path redirect behavior, site-relative URL support, and collection configuration examples.
+
 ## 0.4.15
 
 ### Patch Changes
