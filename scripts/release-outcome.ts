@@ -6,7 +6,10 @@ type ReleaseOutcomeInput = {
   version: JobResult;
   pack: JobResult;
   publish: JobResult;
+  publishAction: JobResult | "";
   published: string;
+  publicationVerify: JobResult;
+  createRelease: JobResult;
   verify: JobResult;
 };
 
@@ -18,9 +21,16 @@ export function releaseOutcome(
 
   if (input.mode === "none") {
     if (
-      [input.version, input.pack, input.publish, input.verify].some(
-        (result) => result !== "skipped",
-      )
+      [
+        input.version,
+        input.pack,
+        input.publish,
+        input.publicationVerify,
+        input.createRelease,
+        input.verify,
+      ].some((result) => result !== "skipped") ||
+      input.publishAction !== "" ||
+      input.published === "true"
     ) {
       throw new Error("The no-release mode ran a release job.");
     }
@@ -30,7 +40,11 @@ export function releaseOutcome(
   if (input.mode === "version") {
     if (
       input.version !== "success" ||
-      [input.pack, input.publish, input.verify].some((result) => result !== "skipped")
+      [input.pack, input.publish, input.publicationVerify, input.createRelease, input.verify].some(
+        (result) => result !== "skipped",
+      ) ||
+      input.publishAction !== "" ||
+      input.published === "true"
     ) {
       throw new Error("Changesets versioning did not complete cleanly.");
     }
@@ -38,16 +52,19 @@ export function releaseOutcome(
   }
 
   if (input.mode === "publish") {
-    if (input.version !== "skipped" || input.pack !== "success" || input.publish !== "success") {
-      throw new Error("The release was not packed, published, and independently verified.");
-    }
-    if (input.published !== "true") {
+    if (
+      input.version !== "skipped" ||
+      input.pack !== "success" ||
+      input.publish === "skipped" ||
+      !["success", "failure", "cancelled"].includes(input.publishAction) ||
+      !["", "true", "false"].includes(input.published) ||
+      input.publicationVerify !== "success" ||
+      input.createRelease !== "success" ||
+      input.verify !== "success"
+    ) {
       throw new Error(
-        "Changesets did not report a new npm publication; inspect npm and repair release metadata before retrying.",
+        "The exact npm artifact and GitHub release metadata were not independently verified; do not retry publication without checking the registry.",
       );
-    }
-    if (input.verify !== "success") {
-      throw new Error("The release was not packed, published, and independently verified.");
     }
     return "published";
   }
@@ -62,14 +79,17 @@ if (import.meta.main) {
     version: process.env.VERSION_RESULT as JobResult,
     pack: process.env.PACK_RESULT as JobResult,
     publish: process.env.PUBLISH_RESULT as JobResult,
+    publishAction: (process.env.PUBLISH_ACTION_RESULT ?? "") as JobResult | "",
     published: process.env.PUBLISHED ?? "",
+    publicationVerify: process.env.PUBLICATION_VERIFY_RESULT as JobResult,
+    createRelease: process.env.CREATE_RELEASE_RESULT as JobResult,
     verify: process.env.VERIFY_RESULT as JobResult,
   });
 
   const messages = {
     "no-release": "No release required; no npm publication occurred.",
     versioned: "Changesets Release PR was created or updated; no npm publication occurred.",
-    published: "npm publication and release metadata were independently verified.",
+    published: "The planned npm artifact and GitHub release metadata were independently verified.",
   };
   console.log(messages[result]);
 }
