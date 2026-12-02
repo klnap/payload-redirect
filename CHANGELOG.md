@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.15
+
+### Patch Changes
+
+- 848c475: Simplify the package documentation and clarify configuration, published-path behavior, and application integration.
+
 ## 0.4.14
 
 ### Patch Changes
