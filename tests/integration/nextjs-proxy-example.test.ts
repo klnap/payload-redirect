@@ -1,49 +1,35 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, type NextResponse } from "next/server";
 import { getPayload, type Payload, type SanitizedConfig } from "payload";
-import { closeTestPostgresPool } from "../helpers/test-postgres";
+import { handleRedirectRequest } from "../../example/next/src/lib/handle-redirect";
 import { createManualRedirect } from "../helpers/factories/redirect";
 import {
   createRedirectIntPayload,
   intDatabaseConfigured,
   type RedirectIntHandle,
 } from "../helpers/payload-harness";
-
-// The function bodies are the README "Application integration" example. The only change is the config:
-// the test passes the fixture config instead of the `@payload-config` alias.
-function normalizeRequestPath(pathname: string): string {
-  const collapsed = pathname.replace(/\/{2,}/g, "/");
-  return collapsed.length > 1 && collapsed.endsWith("/") ? collapsed.slice(0, -1) : collapsed;
-}
+import { closeTestPostgresPool } from "../helpers/test-postgres";
 
 const makeProxy = (payloadConfig: SanitizedConfig) =>
   async function proxy(request: NextRequest) {
-    const { search } = request.nextUrl;
-    const from = normalizeRequestPath(request.nextUrl.pathname) + search;
-
-    const payload = await getPayload({ config: payloadConfig });
-    const { docs } = await payload.find({
-      collection: "redirects",
-      where: {
-        and: [{ from: { equals: from } }, { enabled: { equals: true } }],
-      },
-      limit: 1,
-      pagination: false,
-      depth: 0,
-      overrideAccess: true,
+    return handleRedirectRequest(request, async (from) => {
+      const payload = await getPayload({ config: payloadConfig });
+      const { docs } = await payload.find({
+        collection: "redirects",
+        where: {
+          and: [{ from: { equals: from } }, { enabled: { equals: true } }],
+        },
+        limit: 1,
+        pagination: false,
+        depth: 0,
+        overrideAccess: true,
+      });
+      const rule = docs[0];
+      return rule ? { to: rule.to, statusCode: rule.statusCode } : undefined;
     });
-
-    const rule = docs[0];
-    if (!rule) return NextResponse.next();
-
-    // Never redirect a request to the URL it already has.
-    const target = new URL(rule.to, request.url);
-    if (target.pathname + target.search === from) return NextResponse.next();
-
-    return NextResponse.redirect(target, Number(rule.statusCode) as 301 | 302);
   };
 
-describe.skipIf(!intDatabaseConfigured)("Next.js proxy example from the README", () => {
+describe.skipIf(!intDatabaseConfigured)("Next.js executable reference handler", () => {
   let handle: RedirectIntHandle;
   let proxy: (request: NextRequest) => Promise<NextResponse>;
   let defaultInstance: Payload | undefined;
