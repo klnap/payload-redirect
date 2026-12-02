@@ -1,5 +1,6 @@
 import type { CollectionBeforeChangeHook, PayloadRequest } from "payload";
 import { ValidationError } from "payload";
+import { isNestedAutoRedirectWrite } from "#redirect/core/redirects/collection/graph-lock";
 import {
   assertRedirectStatusCode,
   DEFAULT_REDIRECT_STATUS_CODE,
@@ -18,7 +19,7 @@ const DUPLICATE_MESSAGE = "A redirect rule already exists for this source path";
 const LOOP_MESSAGE =
   "Enabled redirect rules already lead from this destination back to this source path";
 const CHAIN_LOOP_MESSAGE = "Enabled redirect rules from this destination already contain a loop";
-const CHAIN_TOO_LONG_MESSAGE = `Enabled redirect rules from this destination chain longer than ${MAX_REDIRECT_CHAIN_HOPS} hops`;
+const CHAIN_TOO_LONG_MESSAGE = `Enabled redirect chain would exceed ${MAX_REDIRECT_CHAIN_HOPS} hops`;
 
 const normalizeOrUndefined = (raw: unknown): string | undefined => {
   if (typeof raw !== "string" || raw.trim().length === 0) return undefined;
@@ -84,9 +85,8 @@ const resolveExcludeId = (args: HookOperationArgs): string | number | undefined 
   resolveDuplicateGuardExcludeId(args.operation, args.originalDoc);
 
 /**
- * Rejects a write whose enabled chain from `to` returns to `from`, of any length. A chain that
- * repeats a hop without reaching `from` predates this write, so it is accepted. Runs past
- * MAX_REDIRECT_CHAIN_HOPS are refused as unverifiable. One indexed lookup on `from` per hop.
+ * Rejects a write whose enabled chain from `to` returns to `from` or enters an existing cycle.
+ * Runs past MAX_REDIRECT_CHAIN_HOPS are refused as unverifiable. One indexed lookup on `from` per hop.
  */
 const assertNoLoop = async (
   args: HookOperationArgs,
@@ -105,7 +105,12 @@ const assertNoLoop = async (
   const excludeId = resolveExcludeId(args);
   const visited = new Set<string>();
   let current = normalizedTo;
-  for (let hop = 0; hop <= MAX_REDIRECT_CHAIN_HOPS; hop++) {
+  // Count the candidate source edge as the first hop so the stored chain, not only its tail, is bounded.
+  let hops = 1;
+  for (;;) {
+    if (hops > MAX_REDIRECT_CHAIN_HOPS) {
+      throw new ValidationError({ errors: [{ message: CHAIN_TOO_LONG_MESSAGE, path: "to" }] });
+    }
     if (visited.has(current)) {
       throw new ValidationError({ errors: [{ message: CHAIN_LOOP_MESSAGE, path: "to" }] });
     }
@@ -127,9 +132,8 @@ const assertNoLoop = async (
       throw new ValidationError({ errors: [{ message: LOOP_MESSAGE, path: "to" }] });
     }
     current = next;
+    hops += 1;
   }
-
-  throw new ValidationError({ errors: [{ message: CHAIN_TOO_LONG_MESSAGE, path: "to" }] });
 };
 
 const assertNoDuplicateFrom = async (
@@ -142,15 +146,17 @@ const assertNoDuplicateFrom = async (
   const normalizedFrom = resolveNormalizedFrom(data);
   if (!normalizedFrom) return undefined;
 
-  const duplicate = await findDuplicateFrom({
-    req,
-    collectionSlug,
-    normalizedFrom,
-    excludeId: resolveExcludeId(args),
-  });
+  if (!isNestedAutoRedirectWrite(req)) {
+    const duplicate = await findDuplicateFrom({
+      req,
+      collectionSlug,
+      normalizedFrom,
+      excludeId: resolveExcludeId(args),
+    });
 
-  if (duplicate) {
-    throw new ValidationError({ errors: [{ message: DUPLICATE_MESSAGE, path: "from" }] });
+    if (duplicate) {
+      throw new ValidationError({ errors: [{ message: DUPLICATE_MESSAGE, path: "from" }] });
+    }
   }
 
   await assertNoLoop(args, normalizedFrom, collectionSlug);

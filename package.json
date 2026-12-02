@@ -35,6 +35,7 @@
     "README.md",
     "LICENSE",
     "docs/FAILURE_SEMANTICS.md",
+    "docs/performance.md",
     "CHANGELOG.md"
   ],
   "scripts": {
@@ -48,6 +49,7 @@
     "format:write": "biome format --write .",
     "verify:package": "publint --strict && attw --profile esm-only --pack .",
     "check": "bun run format && bun run lint && bun run check:boundaries && bun run typecheck && bun run test && bun run build && bun run typecheck:consumer && bun run verify:package && bun run check:exports",
+    "audit:security": "bun scripts/scoped-security-audit.mjs",
     "changeset": "changeset",
     "changeset:version": "changeset version",
     "changeset:version-check": "bun run changeset:version && bun run check",

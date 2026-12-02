@@ -62,6 +62,7 @@ const allowed = (file) =>
   file === "package/CHANGELOG.md" ||
   file === "package/LICENSE" ||
   file === "package/docs/FAILURE_SEMANTICS.md" ||
+  file === "package/docs/performance.md" ||
   file.startsWith("package/dist/");
 const unexpected = files.find((file) => !allowed(file));
 if (unexpected) throw new Error(`Unexpected tarball file: ${unexpected}`);
@@ -79,6 +80,7 @@ const expectedFiles = [
   "package/CHANGELOG.md",
   "package/LICENSE",
   "package/docs/FAILURE_SEMANTICS.md",
+  "package/docs/performance.md",
 ];
 for (const file of expectedFiles) {
   if (!files.includes(file)) throw new Error(`Missing tarball file: ${file}`);

@@ -6,6 +6,10 @@ import {
   intDatabaseConfigured,
   type RedirectIntHandle,
 } from "../helpers/payload-harness";
+import {
+  getTransactionBackendPid,
+  waitForAdvisoryLockWait,
+} from "../helpers/wait-for-advisory-lock";
 
 type TransactionDb = {
   beginTransaction: () => Promise<string | number | null>;
@@ -13,22 +17,10 @@ type TransactionDb = {
   rollbackTransaction: (id: string | number) => Promise<void>;
 };
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 const requiredId = (id: string | number | undefined): string | number => {
   if (id === undefined) throw new Error("Expected redirect fixture to exist");
   return id;
 };
-
-/** Resolves true when the promise settles, false when it is still pending after `ms`. */
-const settlesWithin = (promise: Promise<unknown>, ms: number) =>
-  Promise.race([
-    promise.then(
-      () => true,
-      () => true,
-    ),
-    sleep(ms).then(() => false),
-  ]);
 
 /**
  * Deterministic ownership races. Each scenario holds a manual write in an open transaction, starts
@@ -110,12 +102,17 @@ describe.skipIf(!intDatabaseConfigured)(
       });
 
       const autoTx = await beginTx();
+      const holderPid = await getTransactionBackendPid(handle.payload, manualTx);
+      const waiterPid = await getTransactionBackendPid(handle.payload, autoTx);
       const automatic = ensureAutoRedirect({
         req: txReq(autoTx),
         collectionSlug: "redirects",
         rule: { from: "/race-dest", to: "/auto-destination" },
       });
-      expect(await settlesWithin(automatic, 400)).toBe(false);
+      await waitForAdvisoryLockWait(handle.payload, {
+        expectedHoldingPid: holderPid,
+        expectedWaitingPid: waiterPid,
+      });
 
       await commitTx(manualTx);
       expect(await automatic).toBe("skipped");
@@ -147,12 +144,17 @@ describe.skipIf(!intDatabaseConfigured)(
       });
 
       const autoTx = await beginTx();
+      const holderPid = await getTransactionBackendPid(handle.payload, manualTx);
+      const waiterPid = await getTransactionBackendPid(handle.payload, autoTx);
       const automatic = ensureAutoRedirect({
         req: txReq(autoTx),
         collectionSlug: "redirects",
         rule: { from: "/race-disable", to: "/auto-destination" },
       });
-      expect(await settlesWithin(automatic, 400)).toBe(false);
+      await waitForAdvisoryLockWait(handle.payload, {
+        expectedHoldingPid: holderPid,
+        expectedWaitingPid: waiterPid,
+      });
 
       await commitTx(manualTx);
       expect(await automatic).toBe("skipped");
@@ -176,12 +178,17 @@ describe.skipIf(!intDatabaseConfigured)(
       });
 
       const autoTx = await beginTx();
+      const holderPid = await getTransactionBackendPid(handle.payload, manualTx);
+      const waiterPid = await getTransactionBackendPid(handle.payload, autoTx);
       const automatic = ensureAutoRedirect({
         req: txReq(autoTx),
         collectionSlug: "redirects",
         rule: { from: "/race-create", to: "/auto-create" },
       });
-      expect(await settlesWithin(automatic, 400)).toBe(false);
+      await waitForAdvisoryLockWait(handle.payload, {
+        expectedHoldingPid: holderPid,
+        expectedWaitingPid: waiterPid,
+      });
 
       await commitTx(manualTx);
       expect(await automatic).toBe("skipped");
@@ -219,6 +226,8 @@ describe.skipIf(!intDatabaseConfigured)(
 
       // Writer B enables the rule. Against the stale snapshot (to=/loop-c) it looks loop-free.
       const writerB = await beginTx();
+      const holderPid = await getTransactionBackendPid(handle.payload, writerA);
+      const waiterPid = await getTransactionBackendPid(handle.payload, writerB);
       const enable = handle.payload.update({
         collection: "redirects",
         id: requiredId(second?.id),
@@ -226,7 +235,10 @@ describe.skipIf(!intDatabaseConfigured)(
         overrideAccess: true,
         req: { transactionID: writerB } as never,
       });
-      expect(await settlesWithin(enable, 400)).toBe(false);
+      await waitForAdvisoryLockWait(handle.payload, {
+        expectedHoldingPid: holderPid,
+        expectedWaitingPid: waiterPid,
+      });
 
       await commitTx(writerA);
       const outcome = await enable.then(

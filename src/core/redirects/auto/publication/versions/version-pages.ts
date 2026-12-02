@@ -26,6 +26,7 @@ export const fetchPublishedVersionPages = async ({
       depth: 0,
       page,
       limit,
+      pagination: false,
       ...(locale ? { locale: locale as TypedLocale } : {}),
       fallbackLocale: false,
       overrideAccess: true,
@@ -38,7 +39,9 @@ export const fetchPublishedVersionPages = async ({
       ),
     );
 
-    if (!result.hasNextPage) break;
+    // Payload's paginated findVersions runs an additional COUNT query. We already use fixed-size
+    // pages, so a short page is sufficient; a full final page simply costs one empty select.
+    if (result.docs.length < limit) break;
     page += 1;
   }
 

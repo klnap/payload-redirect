@@ -52,6 +52,7 @@ export const findRedirectByFrom = async (
     collection: collectionSlug as CollectionSlug,
     where,
     limit: 1,
+    pagination: false,
     depth: 0,
     select,
     overrideAccess,

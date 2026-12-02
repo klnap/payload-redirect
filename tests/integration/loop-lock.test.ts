@@ -4,16 +4,10 @@ import {
   intDatabaseConfigured,
   type RedirectIntHandle,
 } from "../helpers/payload-harness";
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-const resolvesWithin = (promise: Promise<unknown>, ms: number) =>
-  Promise.race([
-    promise.then(
-      () => true,
-      () => true,
-    ),
-    sleep(ms).then(() => false),
-  ]);
+import {
+  getTransactionBackendPid,
+  waitForAdvisoryLockWait,
+} from "../helpers/wait-for-advisory-lock";
 
 /**
  * Deterministic interleaving: writer A holds an uncommitted A -> B rule in its transaction. Writer B
@@ -41,6 +35,8 @@ describe.skipIf(!intDatabaseConfigured)("redirect rule graph lock (postgres)", (
     const txA = await db.beginTransaction();
     const txB = await db.beginTransaction();
     if (txA == null || txB == null) throw new Error("transactions unavailable");
+    const holderPid = await getTransactionBackendPid(handle.payload, txA);
+    const waiterPid = await getTransactionBackendPid(handle.payload, txB);
 
     try {
       await handle.payload.create({
@@ -57,7 +53,10 @@ describe.skipIf(!intDatabaseConfigured)("redirect rule graph lock (postgres)", (
         req: { transactionID: txB } as never,
       });
 
-      expect(await resolvesWithin(second, 400)).toBe(false);
+      await waitForAdvisoryLockWait(handle.payload, {
+        expectedHoldingPid: holderPid,
+        expectedWaitingPid: waiterPid,
+      });
 
       await db.commitTransaction(txA);
       await expect(second).rejects.toThrow(/invalid: to/);
@@ -88,6 +87,8 @@ describe.skipIf(!intDatabaseConfigured)("redirect rule graph lock (postgres)", (
     const txA = await db.beginTransaction();
     const txB = await db.beginTransaction();
     if (txA == null || txB == null) throw new Error("transactions unavailable");
+    const holderPid = await getTransactionBackendPid(handle.payload, txA);
+    const waiterPid = await getTransactionBackendPid(handle.payload, txB);
 
     try {
       await handle.payload.update({
@@ -106,9 +107,61 @@ describe.skipIf(!intDatabaseConfigured)("redirect rule graph lock (postgres)", (
         req: { transactionID: txB } as never,
       });
 
-      expect(await resolvesWithin(closingUpdate, 400)).toBe(false);
+      await waitForAdvisoryLockWait(handle.payload, {
+        expectedHoldingPid: holderPid,
+        expectedWaitingPid: waiterPid,
+      });
       await db.commitTransaction(txA);
       await expect(closingUpdate).rejects.toThrow(/invalid: to/);
+    } finally {
+      await db.rollbackTransaction(txA).catch(() => undefined);
+      await db.rollbackTransaction(txB).catch(() => undefined);
+    }
+  });
+
+  it("releases a waiting graph writer after the lock holder rolls back", async () => {
+    await handle.resetRedirects();
+    const db = handle.payload.db as unknown as {
+      beginTransaction: () => Promise<string | number | null>;
+      commitTransaction: (id: string | number) => Promise<void>;
+      rollbackTransaction: (id: string | number) => Promise<void>;
+    };
+    const txA = await db.beginTransaction();
+    const txB = await db.beginTransaction();
+    if (txA == null || txB == null) throw new Error("transactions unavailable");
+    const holderPid = await getTransactionBackendPid(handle.payload, txA);
+    const waiterPid = await getTransactionBackendPid(handle.payload, txB);
+
+    try {
+      await handle.payload.create({
+        collection: "redirects",
+        data: { from: "/rollback-a", to: "/rollback-b", statusCode: 301, enabled: true },
+        overrideAccess: true,
+        req: { transactionID: txA } as never,
+      });
+      const second = handle.payload.create({
+        collection: "redirects",
+        data: { from: "/rollback-b", to: "/rollback-a", statusCode: 301, enabled: true },
+        overrideAccess: true,
+        req: { transactionID: txB } as never,
+      });
+
+      await waitForAdvisoryLockWait(handle.payload, {
+        expectedHoldingPid: holderPid,
+        expectedWaitingPid: waiterPid,
+      });
+      await db.rollbackTransaction(txA);
+      await expect(second).resolves.toBeDefined();
+      await db.commitTransaction(txB);
+
+      const result = await handle.payload.find({
+        collection: "redirects",
+        where: { from: { equals: "/rollback-b" } },
+        limit: 1,
+        depth: 0,
+        overrideAccess: true,
+      });
+      expect(result.docs[0]?.to).toBe("/rollback-a");
     } finally {
       await db.rollbackTransaction(txA).catch(() => undefined);
       await db.rollbackTransaction(txB).catch(() => undefined);

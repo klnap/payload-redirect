@@ -11,6 +11,7 @@ import type { CollectionBeforeOperationHook, PayloadRequest } from "payload";
  */
 const LOCK_KEY = "payload-redirect:rule-graph";
 const POSTGRES_ADAPTER_PATTERN = /postgres/;
+const lockHeldForRequestTransaction = new WeakMap<object, { id: string | number; depth: number }>();
 
 type TransactionQueryable = {
   execute: (query: string) => Promise<{ rows: Array<Record<string, unknown>> }>;
@@ -28,6 +29,9 @@ export async function lockRedirectRuleGraph(req: PayloadRequest): Promise<void> 
   if (!POSTGRES_ADAPTER_PATTERN.test(db.packageName ?? "")) return;
 
   const transactionID = await req.transactionID;
+  if (transactionID != null && lockHeldForRequestTransaction.get(req)?.id === transactionID) {
+    return;
+  }
   const session = transactionID == null ? undefined : db.sessions?.[String(transactionID)];
   const tx = session?.db as TransactionQueryable | undefined;
   if (tx == null || typeof tx.execute !== "function") {
@@ -42,6 +46,33 @@ export async function lockRedirectRuleGraph(req: PayloadRequest): Promise<void> 
     throw new Error("Redirect rule lock requires READ COMMITTED transactions.");
   }
 }
+
+/** Avoids reacquiring and rechecking the same transaction lock in a nested trusted Local API write. */
+export async function runWithRedirectGraphLock<T>(
+  req: PayloadRequest,
+  operation: () => Promise<T>,
+): Promise<T> {
+  const transactionID = await req.transactionID;
+  if (transactionID == null) {
+    return operation();
+  }
+  const existing = lockHeldForRequestTransaction.get(req);
+  if (existing && existing.id !== transactionID) {
+    throw new Error("Redirect graph lock context changed transactions.");
+  }
+  if (existing) existing.depth += 1;
+  else lockHeldForRequestTransaction.set(req, { id: transactionID, depth: 1 });
+  try {
+    return await operation();
+  } finally {
+    const active = lockHeldForRequestTransaction.get(req);
+    if (active && --active.depth === 0) lockHeldForRequestTransaction.delete(req);
+  }
+}
+
+/** True only while ensureAutoRedirect is performing a write after its locked ownership check. */
+export const isNestedAutoRedirectWrite = (req: PayloadRequest): boolean =>
+  lockHeldForRequestTransaction.has(req);
 
 /**
  * Takes the graph lock in `beforeOperation`, before Payload reads `originalDoc` and before any ownership

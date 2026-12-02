@@ -1,6 +1,9 @@
 import type { PayloadRequest } from "payload";
 import { isIdenticalAutoRule } from "#redirect/core/redirects/auto/match-existing-rule";
-import { lockRedirectRuleGraph } from "#redirect/core/redirects/collection/graph-lock";
+import {
+  lockRedirectRuleGraph,
+  runWithRedirectGraphLock,
+} from "#redirect/core/redirects/collection/graph-lock";
 import { REDIRECT_CONTEXT_KEYS } from "#redirect/core/redirects/context-keys";
 import { findRedirectByFrom, type RedirectLookupDoc } from "#redirect/core/redirects/queries";
 
@@ -59,30 +62,34 @@ export const ensureAutoRedirect = async ({
       return "skipped";
     }
     if (doc.origin === "auto") {
-      await payload.update({
-        collection: collectionSlug,
-        id: doc.id,
-        data: {
-          to: rule.to,
-          statusCode: "301",
-          enabled: true,
-        },
-        context: internalContext,
-        overrideAccess: true,
-        req,
-      });
+      await runWithRedirectGraphLock(req, () =>
+        payload.update({
+          collection: collectionSlug,
+          id: doc.id,
+          data: {
+            to: rule.to,
+            statusCode: "301",
+            enabled: true,
+          },
+          context: internalContext,
+          overrideAccess: true,
+          req,
+        }),
+      );
       return "updated";
     }
     return "skipped";
   }
 
-  await payload.create({
-    collection: collectionSlug,
-    data,
-    context: internalContext,
-    overrideAccess: true,
-    req,
-  });
+  await runWithRedirectGraphLock(req, () =>
+    payload.create({
+      collection: collectionSlug,
+      data,
+      context: internalContext,
+      overrideAccess: true,
+      req,
+    }),
+  );
 
   return "created";
 };

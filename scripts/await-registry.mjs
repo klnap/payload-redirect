@@ -36,14 +36,18 @@ export function classifyNpmFailure(error, field, spec) {
 }
 
 const realView = async (spec, field, timeoutMs) => {
-  const { stdout } = await run("npm", ["view", spec, field, "--json"], {
-    timeout: timeoutMs,
-    env: {
-      ...process.env,
-      npm_config_fetch_timeout: String(timeoutMs),
-      npm_config_fetch_retries: "0",
+  const { stdout } = await run(
+    "npm",
+    ["view", spec, field, "--json", "--registry=https://registry.npmjs.org/"],
+    {
+      timeout: timeoutMs,
+      env: {
+        ...process.env,
+        npm_config_fetch_timeout: String(timeoutMs),
+        npm_config_fetch_retries: "0",
+      },
     },
-  });
+  );
   return stdout.trim() ? unwrapNpmValue(JSON.parse(stdout)) : undefined;
 };
 
@@ -150,7 +154,7 @@ export async function awaitRegistry({
     `npm did not serve ${spec} and its attestations within ${Math.round(deadlineMs / 1000)}s ` +
       `after ${attempt} attempt(s). Last state: ${lastState}. ` +
       `This run already published; do not publish again. Check https://www.npmjs.com/package/${name}, ` +
-      "then re-run the failed verify-release jobs with `gh run rerun <run-id> --failed`.",
+      "then use docs/RELEASING.md for verification-only recovery; do not rerun the publisher.",
   );
 }
 
