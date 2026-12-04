@@ -194,6 +194,11 @@ import { NextResponse, type NextRequest } from "next/server";
 
 type Rule = { to: string; statusCode: "301" | "302" };
 
+// Stored destinations are site-relative paths; anything else fails open.
+function isSitePath(to: unknown): to is string {
+  return typeof to === "string" && to.startsWith("/") && !to.startsWith("//") && !to.includes("\\");
+}
+
 async function findRule(from: string): Promise<Rule | undefined> {
   const query = new URLSearchParams({
     "where[from][equals]": from,
@@ -208,7 +213,7 @@ async function findRule(from: string): Promise<Rule | undefined> {
   if (!response.ok) throw new Error(`Redirect lookup failed with ${response.status}`);
   const { docs } = (await response.json()) as { docs: Rule[] };
   const rule = docs[0];
-  if (rule && (typeof rule.to !== "string" || !["301", "302"].includes(rule.statusCode))) {
+  if (rule && (!isSitePath(rule.to) || !["301", "302"].includes(rule.statusCode))) {
     throw new Error("Redirect lookup returned an invalid rule");
   }
   return rule;
@@ -218,17 +223,18 @@ export async function proxy(request: NextRequest) {
   if (request.method !== "GET" && request.method !== "HEAD") return NextResponse.next();
 
   const from = request.nextUrl.pathname.replace(/\/{2,}/g, "/") + request.nextUrl.search;
-  let rule: Rule | undefined;
   try {
-    rule = await findRule(from);
+    const rule = await findRule(from);
+    if (!rule) return NextResponse.next();
+    return NextResponse.redirect(
+      new URL(rule.to, request.url),
+      Number(rule.statusCode) as 301 | 302,
+    );
   } catch (error) {
-    // Fail open: a lookup outage serves the page. Return a 503 response here to fail closed.
+    // Fail open: a lookup outage or an unusable rule serves the page. Return a 503 response here to fail closed.
     console.error(error);
     return NextResponse.next();
   }
-  if (!rule) return NextResponse.next();
-
-  return NextResponse.redirect(new URL(rule.to, request.url), Number(rule.statusCode) as 301 | 302);
 }
 
 export const config = { matcher: ["/((?!api|_next|favicon.ico).*)"] };
