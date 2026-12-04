@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.19
+
+### Patch Changes
+
+- cd7fd2e: Fix the README Next.js proxy example so a malformed redirect destination fails open with the page instead of throwing, and reject destinations that are not site-relative paths.
+
 ## 0.4.18
 
 ### Patch Changes
