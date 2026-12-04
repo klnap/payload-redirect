@@ -9,7 +9,6 @@ const allowedFiles = new Set([
   "package/README.md",
   "package/CHANGELOG.md",
   "package/LICENSE",
-  "package/docs/FAILURE_SEMANTICS.md",
   "package/docs/performance.md",
 ]);
 

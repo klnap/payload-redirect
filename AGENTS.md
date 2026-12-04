@@ -1,6 +1,6 @@
 # `@klnap/payload-redirect` — maintainer rules
 
-Public usage: [README.md](./README.md). Failure semantics: [docs/FAILURE_SEMANTICS.md](./docs/FAILURE_SEMANTICS.md).
+Public usage: [README.md](./README.md). Failure semantics: [README.md#failure-semantics](./README.md#failure-semantics).
 
 - Contract: `RedirectOrigin` is `manual` or `auto`. `RedirectStatusCode` is `301` or `302`.
 - Automatic paths use `path`, `paths`, or `getPath` in central `collections` or `globals` options, or `custom.redirect`.
