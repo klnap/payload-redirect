@@ -203,10 +203,15 @@ async function findRule(from: string): Promise<Rule | undefined> {
   });
   const response = await fetch(new URL(`/api/redirects?${query}`, process.env.PAYLOAD_URL), {
     cache: "no-store",
+    signal: AbortSignal.timeout(2_000),
   });
   if (!response.ok) throw new Error(`Redirect lookup failed with ${response.status}`);
   const { docs } = (await response.json()) as { docs: Rule[] };
-  return docs[0];
+  const rule = docs[0];
+  if (rule && (typeof rule.to !== "string" || !["301", "302"].includes(rule.statusCode))) {
+    throw new Error("Redirect lookup returned an invalid rule");
+  }
+  return rule;
 }
 
 export async function proxy(request: NextRequest) {
@@ -228,6 +233,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = { matcher: ["/((?!api|_next|favicon.ico).*)"] };
 ```
+
+The lookup gives up after 2 seconds. A timeout, a network error, a non-OK response, an unparsable body, or a rule with an invalid destination or status code all serve the page, as the snippet shows. Adjust the timeout to the lookup's latency budget.
 
 The lookup is anonymous, so the redirects collection needs a read rule that returns only enabled rules to visitors. The default rule requires a signed-in user. Signed-in users keep full read access in the Admin:
 
