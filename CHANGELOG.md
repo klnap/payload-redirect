@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.17
+
+### Patch Changes
+
+- 7058d98: Consolidate failure semantics into the README and remove the separate failure semantics document, add a Next.js proxy integration example with explicit lookup failure policy and read access guidance, document that source paths must be stored percent-encoded, and narrow the compatibility claims to verified versions.
+
 ## 0.4.16
 
 ### Patch Changes
