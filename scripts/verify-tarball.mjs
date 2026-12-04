@@ -61,7 +61,6 @@ const allowed = (file) =>
   file === "package/README.md" ||
   file === "package/CHANGELOG.md" ||
   file === "package/LICENSE" ||
-  file === "package/docs/FAILURE_SEMANTICS.md" ||
   file === "package/docs/performance.md" ||
   file.startsWith("package/dist/");
 const unexpected = files.find((file) => !allowed(file));
@@ -79,7 +78,6 @@ const expectedFiles = [
   "package/README.md",
   "package/CHANGELOG.md",
   "package/LICENSE",
-  "package/docs/FAILURE_SEMANTICS.md",
   "package/docs/performance.md",
 ];
 for (const file of expectedFiles) {

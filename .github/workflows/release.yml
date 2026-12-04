@@ -4,6 +4,19 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      finalize_version:
+        description: Re-verify an already published version and create only the missing tag and GitHub Release (never republishes)
+        required: false
+        type: string
+      finalize_source_sha:
+        description: Exact source commit of that release (shown in the pack job summary)
+        required: false
+        type: string
+      finalize_tarball_sha512:
+        description: SHA-512 hex digest of the packed tarball (shown in the pack job summary)
+        required: false
+        type: string
 
 permissions: {}
 
@@ -14,7 +27,7 @@ concurrency:
 jobs:
   prepare:
     name: Prepare release plan
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.finalize_version == ''
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -160,6 +173,19 @@ jobs:
           node scripts/verify-tarball.mjs --pack-dir "$PACK_DIR"
           node scripts/release-artifact.mjs --pack-dir "$PACK_DIR"
 
+      - name: Record finalize inputs in the job summary
+        env:
+          TARBALL_SHA512: ${{ steps.verify.outputs.tarball-sha512 }}
+        run: |
+          {
+            echo "### Immutable release artifact"
+            echo
+            echo "- Source commit: \`$GITHUB_SHA\`"
+            echo "- Tarball SHA-512: \`$TARBALL_SHA512\`"
+            echo
+            echo "If publication is interrupted after npm accepts the version, dispatch Release on main with these values as finalize inputs. Finalization never republishes."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   publish:
     name: Publish verified package
     needs: [prepare, pack]
@@ -172,7 +198,6 @@ jobs:
     outputs:
       published: ${{ steps.publish.outputs.published }}
       published-packages: ${{ steps.publish.outputs.published-packages }}
-      publisher-outcome: ${{ steps.publish.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -212,8 +237,6 @@ jobs:
 
       - uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         id: publish
-        # Registry verification below is authoritative when the action errors after a partial publish.
-        continue-on-error: true
         env:
           npm_config_ignore_scripts: "true"
         with:
@@ -222,13 +245,20 @@ jobs:
           create-github-releases: false
           push-git-tags: false
 
-  verify-publication:
-    name: Verify exact npm publication
-    needs: [prepare, pack, publish]
-    if: always() && needs.prepare.outputs.mode == 'publish' && needs.pack.result == 'success' && needs.publish.result != 'skipped'
+  # Registry and GitHub state decide what is missing, not job outputs, so this job is safe to re-run.
+  # It never publishes and never overwrites or deletes an existing tag or Release.
+  finalize:
+    name: Verify published artifact and finalize release metadata
+    needs: [pack, publish]
+    if: always() && github.ref == 'refs/heads/main' && (needs.publish.outputs.published == 'true' || (github.event_name == 'workflow_dispatch' && inputs.finalize_version != ''))
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      contents: write # Creates the missing source tag and GitHub Release after verification.
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_VERSION: ${{ inputs.finalize_version || '' }}
+      RELEASE_SOURCE_SHA: ${{ inputs.finalize_source_sha || needs.pack.outputs.source-sha }}
+      RELEASE_TARBALL_SHA512: ${{ inputs.finalize_tarball_sha512 || needs.pack.outputs.tarball-sha512 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -250,99 +280,8 @@ jobs:
           echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
           test "$(./node_modules/.bin/npm --version)" = "12.2.3"
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.pack.outputs.pack-dir-artifact-id }}
-          path: ${{ runner.temp }}/changesets-pack
+      # Publication can be accepted before npm serves the packument and provenance. The wait never republishes.
+      - run: node scripts/await-registry.mjs
 
-      - name: Verify downloaded artifact checksum
-        env:
-          PACK_DIR: ${{ runner.temp }}/changesets-pack
-          EXPECTED_SHA512: ${{ needs.pack.outputs.tarball-sha512 }}
-        run: node scripts/release-artifact.mjs --pack-dir "$PACK_DIR" "$EXPECTED_SHA512"
-
-      - name: Wait for registry publication
-        run: node scripts/await-registry.mjs
-
-      - name: Verify registry identity, integrity, provenance, signatures, and dist-tag
-        env:
-          PACK_DIR: ${{ runner.temp }}/changesets-pack
-          EXPECTED_SHA512: ${{ needs.pack.outputs.tarball-sha512 }}
-          EXPECTED_REPOSITORY: ${{ github.repository }}
-          RELEASE_SOURCE_SHA: ${{ needs.pack.outputs.source-sha }}
-        run: node scripts/release-registry.mjs verify "$PACK_DIR" "$EXPECTED_SHA512" "$RELEASE_SOURCE_SHA" "$EXPECTED_REPOSITORY"
-
-  create-release:
-    name: Create GitHub Release metadata
-    needs: [prepare, pack, verify-publication]
-    if: always() && needs.prepare.outputs.mode == 'publish' && needs.pack.result == 'success' && needs.verify-publication.result == 'success'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-
-      - name: Create or verify release tag and metadata
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_SOURCE_SHA: ${{ needs.pack.outputs.source-sha }}
-        run: node scripts/github-release.mjs create "$RELEASE_SOURCE_SHA"
-
-  verify-release:
-    name: Verify GitHub Release metadata
-    needs: [prepare, pack, verify-publication, create-release]
-    if: always() && needs.prepare.outputs.mode == 'publish' && needs.pack.result == 'success' && needs.verify-publication.result == 'success' && needs.create-release.result == 'success'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-
-      - name: Verify final immutable tag and release state
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_SOURCE_SHA: ${{ needs.pack.outputs.source-sha }}
-        run: node scripts/github-release.mjs verify "$RELEASE_SOURCE_SHA"
-
-  outcome:
-    needs: [prepare, version, pack, publish, verify-publication, create-release, verify-release]
-    if: always()
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-
-      - name: Verify release outcome
-        env:
-          PREPARE_RESULT: ${{ needs.prepare.result }}
-          RELEASE_MODE: ${{ needs.prepare.outputs.mode }}
-          VERSION_RESULT: ${{ needs.version.result }}
-          PACK_RESULT: ${{ needs.pack.result }}
-          PUBLISH_RESULT: ${{ needs.publish.result }}
-          PUBLISH_ACTION_RESULT: ${{ needs.publish.outputs.publisher-outcome }}
-          PUBLISHED: ${{ needs.publish.outputs.published }}
-          PUBLICATION_VERIFY_RESULT: ${{ needs.verify-publication.result }}
-          CREATE_RELEASE_RESULT: ${{ needs.create-release.result }}
-          VERIFY_RESULT: ${{ needs.verify-release.result }}
-        run: bun run scripts/release-outcome.ts
+      - name: Verify the published artifact, then create only missing release metadata
+        run: node scripts/release.mjs finalize
