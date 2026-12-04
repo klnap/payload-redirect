@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.18
+
+### Patch Changes
+
+- 4ccbc02: Document a 2-second timeout and invalid-rule handling in the README Next.js proxy example.
+
 ## 0.4.17
 
 ### Patch Changes
