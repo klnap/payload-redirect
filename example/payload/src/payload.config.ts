@@ -19,7 +19,9 @@ export default buildConfig({
   plugins: [
     redirects({
       localePrefixes: { en: "", fr: "/fr" },
-      overrides: { access: { read: () => true } },
+      overrides: {
+        access: { read: ({ req }) => (req.user ? true : { enabled: { equals: true } }) },
+      },
     }),
   ],
   typescript: { outputFile: resolve(process.cwd(), "src/payload-types.ts") },

@@ -15,6 +15,7 @@ describe("Next.js proxy example", () => {
       const from = new URL(requestURL).searchParams.get("where[from][equals]") ?? "";
       queriedSources.push(from);
 
+      if (from === "/broken") return new Response(null, { status: 503 });
       const docs =
         from === "/campaign?ref=sms"
           ? [{ to: "/landing", statusCode: "302", enabled: true }]
@@ -50,6 +51,12 @@ describe("Next.js proxy example", () => {
     expect(response.status).toBe(301);
     expect(response.headers.get("location")).toBe("https://site.example/new");
     expect(queriedSources).toEqual(["/old"]);
+  });
+
+  it("serves the page when the redirect lookup fails", async () => {
+    const response = await proxy(new NextRequest("https://site.example/broken"));
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(queriedSources).toEqual(["/broken"]);
   });
 
   it("only looks up GET and HEAD requests", async () => {

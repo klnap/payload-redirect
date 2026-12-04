@@ -100,3 +100,12 @@ export const withOverrides = redirects({
     fields: ({ defaultFields }) => [...defaultFields, { name: "note", type: "textarea" }],
   },
 });
+
+// Anonymous proxy lookups read only enabled rules.
+export const withPublicLookupAccess = redirects({
+  overrides: {
+    access: {
+      read: ({ req }) => (req.user ? true : { enabled: { equals: true } }),
+    },
+  },
+});

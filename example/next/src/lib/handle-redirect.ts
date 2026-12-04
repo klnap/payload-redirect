@@ -12,7 +12,14 @@ export async function handleRedirectRequest(request: NextRequest, lookup: Redire
   if (request.method !== "GET" && request.method !== "HEAD") return NextResponse.next();
 
   const from = normalizeRequestPath(request.nextUrl.pathname) + request.nextUrl.search;
-  const rule = await lookup(from);
+  let rule: RedirectTarget | undefined;
+  try {
+    rule = await lookup(from);
+  } catch (error) {
+    // Fail open: a lookup outage serves the page.
+    console.error(error);
+    return NextResponse.next();
+  }
   if (!rule) return NextResponse.next();
 
   return NextResponse.redirect(new URL(rule.to, request.url), Number(rule.statusCode) as 301 | 302);
