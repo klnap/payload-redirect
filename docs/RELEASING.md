@@ -55,7 +55,7 @@ action reports an error after npm may have accepted the package, the workflow in
 that version against the retained archive, registry integrity, npm provenance, signatures, and
 `latest` dist-tag before it creates GitHub release metadata.
 
-Do not rerun or manually invoke publication for a version that may already exist on npm. npm package versions are immutable. If `verify-publication` fails, do not use **Re-run all jobs** or a failed-job rerun: either can execute the publisher again.
+Do not rerun or manually invoke publication for a version that may already exist on npm. npm package versions are immutable. If `finalize` fails, do not use **Re-run all jobs** or a failed-job rerun of `publish`: either can execute the publisher again. Use the dispatch path in “Repair GitHub release metadata” instead.
 
 ## Verify an uncertain publication
 
@@ -78,10 +78,10 @@ PACK_DIR="$(find "$PACK_ROOT/unpacked" -name publish-plan.json -type f -print -q
 test -n "$PACK_DIR"
 node scripts/await-registry.mjs
 node scripts/release-artifact.mjs --pack-dir "$PACK_DIR" "$EXPECTED_SHA512"
-node scripts/release-registry.mjs verify "$PACK_DIR" "$EXPECTED_SHA512" "$SOURCE_SHA" "$REPOSITORY"
+RELEASE_SOURCE_SHA="$SOURCE_SHA" RELEASE_TARBALL_SHA512="$EXPECTED_SHA512" GITHUB_REPOSITORY="$REPOSITORY" node scripts/release.mjs verify
 ```
 
-Run the commands from a checkout of the exact source commit used by the release. The verification command checks the package identity and version in that checkout, the Changesets plan checksum, exact archive SHA-512, registry integrity, provenance source and workflow, changelog heading, `latest` dist-tag, and npm signatures. It installs the published package with lifecycle scripts disabled. A successful result establishes that the immutable registry version matches the verified candidate; it does not publish anything.
+Run the commands from a checkout of the exact source commit used by the release. The `verify` command checks registry integrity, the `latest` dist-tag, the CHANGELOG heading, and npm-verified SLSA provenance bound to the exact SHA-512, source commit, repository, and `release.yml` on `main`. It also checks npm registry signatures for the published package, which it installs with lifecycle scripts disabled. A successful result establishes that the immutable registry version matches the verified candidate; it does not publish anything.
 
 If the registry has not finished serving the version or attestations, wait and rerun only these read-only verification commands. Do not retry publication.
 
@@ -89,19 +89,14 @@ If the artifact expired or its digest cannot be established, stop. Do not rebuil
 
 ## Repair GitHub release metadata
 
-Only after registry verification succeeds, inspect or create the tag and release metadata at the verified source commit:
+Only after registry verification succeeds, dispatch the Release workflow on `main` with the pack job summary values as `finalize_version`, `finalize_source_sha`, and `finalize_tarball_sha512`. That run re-verifies the registry state and creates only a missing `vX.Y.Z` tag or GitHub Release. It never republishes and never overwrites or deletes existing metadata.
+
+The finalize step refuses a tag that points to another commit, and a release that is a draft, a prerelease, or not immutable. Stop and ask a maintainer on any conflict.
+
+An authorized maintainer can run the same step locally:
 
 ```sh
-GH_TOKEN="$(gh auth token)" RELEASE_SOURCE_SHA="$SOURCE_SHA" node scripts/github-release.mjs verify "$SOURCE_SHA"
+GH_TOKEN="$(gh auth token)" GITHUB_REPOSITORY="$REPOSITORY" RELEASE_SOURCE_SHA="$SOURCE_SHA" RELEASE_TARBALL_SHA512="$EXPECTED_SHA512" node scripts/release.mjs finalize
 ```
 
-If verification reports that tag or release metadata is absent, review the run and registry evidence, then an authorized maintainer may run:
-
-```sh
-GH_TOKEN="$(gh auth token)" node scripts/github-release.mjs create "$SOURCE_SHA"
-GH_TOKEN="$(gh auth token)" node scripts/github-release.mjs verify "$SOURCE_SHA"
-```
-
-The helper creates only missing metadata. It refuses to move a conflicting tag or accept a release that is a draft, prerelease, points to another tag, or is not immutable. It never publishes to npm. If metadata creation fails, repeat verification first; the helper accepts an existing result only after checking its exact target and release state.
-
-The normal workflow performs registry verification before metadata creation and performs a final read-only verification afterward. These local recovery commands do not establish that GitHub-hosted Trusted Publishing accepted a future workflow configuration; only an authorized hosted release run can establish that.
+The normal workflow performs registry verification before metadata creation. These local recovery commands do not establish that GitHub-hosted Trusted Publishing accepted a future workflow configuration; only an authorized hosted release run can establish that.
