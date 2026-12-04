@@ -226,7 +226,10 @@ export async function proxy(request: NextRequest) {
   try {
     const rule = await findRule(from);
     if (!rule) return NextResponse.next();
-    return NextResponse.redirect(new URL(rule.to, request.url), Number(rule.statusCode) as 301 | 302);
+    return NextResponse.redirect(
+      new URL(rule.to, request.url),
+      Number(rule.statusCode) as 301 | 302,
+    );
   } catch (error) {
     // Fail open: a lookup outage or an unusable rule serves the page. Return a 503 response here to fail closed.
     console.error(error);
