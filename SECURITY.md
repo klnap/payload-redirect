@@ -33,11 +33,32 @@ Installed versions, checked against the registry tarballs:
 
 Temporary exception (`scripts/release-toolchain-audit-policy.mjs`), expiring **2026-12-16 18:02 UTC**:
 
-| Advisory            | Affected package             | Scope                                |
-| ------------------- | ---------------------------- | ------------------------------------ |
-| GHSA-9239-v992-p74f | `tar@7.5.22` (in npm 12.2.3) | environment npm → bundled `tar` only |
-| GHSA-5qxq-cgm8-6j7r | `tar@7.5.22` (in npm 12.2.3) | environment npm → bundled `tar` only |
-| GHSA-343g-5v7x-x325 | `tar@7.5.22` (in npm 12.2.3) | environment npm → bundled `tar` only |
+| Advisory            | Affected package                       | Scope                                |
+| ------------------- | -------------------------------------- | ------------------------------------ |
+| GHSA-25mm-r35j-6hgm | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-wpwg-r92p-fjjh | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-rgjp-p5j7-w36x | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-qv2w-fc3h-pm27 | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-mpg7-vg3p-wc3m | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-mhqm-9wj8-w7r4 | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-jmj2-9c5q-vw73 | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-hqgx-p3r3-2cfg | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-gvrf-jx37-rjv5 | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-6wwr-g865-f46r | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-4pf9-5fpx-xmr6 | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-3wwj-8j6r-q339 | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-98v3-7xjr-fg83 | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-ffhw-4r4q-5cwv | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-7c32-79xj-j3jp | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-72fp-85cc-g945 | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-ph3c-p786-j4rp | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-xm6h-2993-3ch9 | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-9hmx-4f52-v64x | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-9239-v992-p74f | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-5qxq-cgm8-6j7r | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+| GHSA-343g-5v7x-x325 | `tar@7.5.22` (bundled in `npm@12.2.3`) | environment npm → bundled `tar` only |
+
+The 19 first advisories were recorded under the retired npm exception, whose record named `tar@7.5.23`; the installed bundled copy was `tar@7.5.22`. The exception applies only to the 22 listed IDs.
 
 The exception applies only while npm is exactly 12.2.3 and bundled `tar` is exactly 7.5.22. Any other
 high or critical advisory fails the gate. So does any change in version, or the expiry date.
