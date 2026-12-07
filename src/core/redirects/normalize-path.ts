@@ -74,6 +74,19 @@ export const normalizeRelativeRedirectPath = (input: string): string => {
   return normalizePath(input.trim());
 };
 
+/**
+ * The key a browser request for this site-relative destination presents: URL-serialized pathname plus
+ * query, no fragment. Existing percent escapes are kept as written and never decoded, so distinct
+ * encodings stay distinct keys. Stored rules are not rewritten.
+ */
+export const redirectRequestKey = (input: string): string => {
+  const { pathname, search } = new URL(
+    normalizeRelativeRedirectPath(input),
+    "http://redirect.invalid",
+  );
+  return pathname + search;
+};
+
 export const normalizeRedirectSourcePath = (input: string): string => {
   const normalized = normalizeRelativeRedirectPath(input);
   if (normalized.includes("#")) {
