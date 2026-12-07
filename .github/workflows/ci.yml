@@ -64,13 +64,16 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: 24.22.3
           package-manager-cache: false
 
-      - name: Use the pinned npm CLI
+      - name: Record Node and external npm toolchain versions
         run: |
-          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
-          test "$(./node_modules/.bin/npm --version)" = "12.2.3"
+          node --version
+          npm --version
+          NPM_CLI="$(readlink -f "$(command -v npm)")"
+          NPM_ROOT="$(dirname "$(dirname "$NPM_CLI")")"
+          NPM_ROOT="$NPM_ROOT" node -e 'const path = require("node:path"); const root = process.env.NPM_ROOT; const npm = require(path.join(root, "package.json")); const tar = require(path.join(root, "node_modules/tar/package.json")); console.log("External npm " + npm.version + "; bundled tar " + tar.version);'
 
       - name: Pack and verify the consumer tarball
         id: pack
