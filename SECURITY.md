@@ -10,39 +10,45 @@ Do not open a public issue for an unpatched vulnerability.
 
 - **Published package and runtime:** the package has no runtime dependencies. `payload` and
   `@payloadcms/db-postgres` are peer dependencies. None of the advisories below reach it.
-- **Development dependencies:** CI and the release workflow run `bun audit --audit-level=high` on the
-  frozen lockfile. The only active audit exception is the DOMPurify one in
+- **Development dependencies:** CI runs `bun audit --audit-level=high` on the frozen lockfile through
+  `bun run audit:security`. Its only exception is the DOMPurify one in
   `scripts/scoped-security-audit-policy.mjs`, which expires on its recorded date.
-- **Release toolchain:** the Node.js `npm` CLI, described next. It is not in the lockfile, so `bun audit`
-  does not see it.
+- **Release toolchain:** the npm CLI that CI and the release workflow install outside the project, checked
+  by `bun run audit:release-toolchain`. It is not in the lockfile, so `bun audit` does not see it.
 
-## Release toolchain: npm bundled `tar`
+## Release toolchain: npm CLI and bundled packages
 
-CI and release jobs use the npm that ships with the pinned Node.js version (24.22.3, npm 11.19.1) and
-log the Node.js, npm and bundled `tar` versions. The repository no longer depends on the `npm` package.
-That dependency was a second copy of the same bundled code and its removal is a simplification, not a
-fix: the vulnerable `tar` is still the one npm runs.
+CI and release jobs install `npm@12.2.3` into `$RUNNER_TEMP/release-npm`, outside the project, and put that
+copy first on `PATH`. The project has no npm devDependency. `bun run audit:release-toolchain` audits that
+installed tree with `npm audit` and fails on any high or critical advisory that the exception does not cover.
 
-- Every current npm release bundles `tar` 7.x: 11.19.1 and 11.20.0 bundle `tar@7.5.22`, and 12.2.3
-  declares `^7.5.22`. The npm CLI default branch has no `tar` 8 change.
-- Fixes for 22 published `node-tar` high-severity advisories require `tar` 8.x (GHSA-7c32-79xj-j3jp
-  needs 8.0.2). `tar@7.5.22` is in the affected range of every one of them, so no patched npm exists.
-- The previous `npm@12.2.3` devDependency was recorded in `bun.lock` as `tar@7.5.23`, but the installed
-  bundled copy was `tar@7.5.22`. Lockfile metadata understated the installed version. A `tar` override
-  only changed the lockfile entry and left the bundled code untouched, so it was not used.
+Installed versions, checked against the registry tarballs:
+
+- npm 12.2.3 bundles `tar@7.5.22`, `undici@6.29.1` and `brace-expansion@5.0.12`.
+- npm 11.19.1 (the npm that ships with Node.js 24.22.3) bundles `tar@7.5.22`, `undici@6.28.0` and
+  `brace-expansion@5.0.9`. The release workflow no longer uses it. Its `undici` and `brace-expansion`
+  advisories are fixed in npm 12.2.3.
+- Fixes for the `tar` advisories need `tar` 8.x. No npm release bundles `tar` 8.x. The earlier npm
+  exception recorded `tar@7.5.23`, but the bundled copy was `tar@7.5.22`; the lockfile had understated it.
+
+Temporary exception (`scripts/release-toolchain-audit-policy.mjs`), expiring **2026-12-16 18:02 UTC**:
+
+| Advisory            | Affected package             | Scope                                |
+| ------------------- | ---------------------------- | ------------------------------------ |
+| GHSA-9239-v992-p74f | `tar@7.5.22` (in npm 12.2.3) | environment npm → bundled `tar` only |
+| GHSA-5qxq-cgm8-6j7r | `tar@7.5.22` (in npm 12.2.3) | environment npm → bundled `tar` only |
+| GHSA-343g-5v7x-x325 | `tar@7.5.22` (in npm 12.2.3) | environment npm → bundled `tar` only |
+
+The exception applies only while npm is exactly 12.2.3 and bundled `tar` is exactly 7.5.22. Any other
+high or critical advisory fails the gate. So does any change in version, or the expiry date.
 
 Applicability to the release workflow:
 
-- npm packs this repository's own source into a tarball, and extracts only archives from this
-  repository's own release (`npm install` of the tarball, and of the published package after release).
-- `verify-tarball.mjs` also installs the pinned peer packages and their registry dependencies into a
-  throwaway consumer directory. Those registry archives are extracted by npm's `tar` and are not covered
-  by the lockfile. Registry integrity checks are the only control for them.
-- Installs use `--ignore-scripts`. The own-package audit uses `--legacy-peer-deps`.
-- The publish job is separate from the verification jobs and holds the OIDC identity. SHA-512 is checked
-  before publication, and integrity, signature and provenance are checked afterward.
+- npm extracts only this repository's own packed tarball, the published package, and registry archives for
+  the consumer install. Install scripts are off (`--ignore-scripts`).
+- The publish job holds the OIDC identity and is separate from the pack and verification jobs. SHA-512 is
+  checked before publication, and integrity, signature and provenance are checked afterward.
 
-Remaining risk: a crafted archive that reaches npm through the registry could exploit the parser,
-symlink or memory-exhaustion defects in `tar`. The controls reduce exposure and do not remove the
-vulnerable code. No exception is configured for this risk and none can waive it. Reassess when npm ships
-`tar` 8 or newer.
+Remaining risk: a crafted archive reaching npm through the registry could exploit parser, symlink or
+memory-exhaustion defects in `tar`. The controls reduce exposure but do not remove the vulnerable code.
+Reassess when npm ships `tar` 8 or newer.

@@ -40,8 +40,8 @@ published files or behavior.
   npm trust list @klnap/payload-redirect
   ```
 
-npm Trusted Publishing requires npm CLI `11.5.1+` and Node.js `22.14.0+`. The workflow uses the
-npm that ships with Node.js 24.22.3 (npm 11.19.1). npm creates provenance automatically for trusted publications.
+npm Trusted Publishing requires npm CLI `11.5.1+` and Node.js `22.14.0+`. The workflow installs
+npm 12.2.3 outside the project and runs the release-toolchain audit before packing. npm creates provenance automatically for trusted publications.
 After verifying the first OIDC publication, enable “Require two-factor authentication and disallow
 tokens” in npm publishing access settings.
 
