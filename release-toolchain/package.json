@@ -1,0 +1,8 @@
+{
+  "name": "payload-redirect-release-toolchain",
+  "private": true,
+  "description": "Pinned npm CLI for the release workflow. Isolated from the published package and the project dependency tree.",
+  "dependencies": {
+    "npm": "12.2.3"
+  }
+}

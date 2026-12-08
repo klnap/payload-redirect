@@ -190,6 +190,48 @@ describe("createDuplicateBeforeChange chain loops", () => {
     expect(find).toHaveBeenCalledTimes(3);
   });
 
+  const write = (req: never, from: string, to: string) =>
+    createDuplicateBeforeChange()({
+      data: { from, to, enabled: true },
+      req,
+      operation: "create",
+    } as never);
+
+  it("rejects loops that close only after browser URL serialization", async () => {
+    const cases: Array<[string, string, Record<string, { to: string }>]> = [
+      ["/start", "/café", { "/caf%C3%A9": { to: "/start" } }],
+      ["/start", "/a b", { "/a%20b": { to: "/start" } }],
+      ["/start", "/q?x=a b", { "/q?x=a%20b": { to: "/start" } }],
+      ["/start", "/q?x=é#frag", { "/q?x=%C3%A9": { to: "/start" } }],
+      ["/start", "/café", { "/caf%C3%A9": { to: "/mid" }, "/mid": { to: "/start" } }],
+      ["/start", "/mid", { "/mid": { to: "/a b" }, "/a%20b": { to: "/start" } }],
+    ];
+    for (const [from, to, rules] of cases) {
+      const { req } = buildReq(rules);
+      await expect(write(req, from, to)).rejects.toThrow("The following field is invalid: to");
+    }
+  });
+
+  it("rejects a self-loop that only matches after URL serialization", async () => {
+    const { req, find } = buildReq({});
+    await expect(write(req, "/a%20b", "/a b#frag")).rejects.toThrow(
+      "The following field is invalid: to",
+    );
+    expect(find).toHaveBeenCalledTimes(1); // duplicate-from lookup only, no walk
+  });
+
+  it("keeps distinct encodings and queries as distinct keys", async () => {
+    const accepted: Array<[string, string, Record<string, { to: string }>]> = [
+      ["/start", "/%63afe", { "/café": { to: "/start" }, "/cafe": { to: "/start" } }],
+      ["/start", "/q?x=%e9", { "/q?x=%E9": { to: "/start" } }],
+      ["/start", "/q?x=a+b", { "/q?x=a%20b": { to: "/start" } }],
+    ];
+    for (const [from, to, rules] of accepted) {
+      const { req } = buildReq(rules);
+      await expect(write(req, from, to)).resolves.toBeDefined();
+    }
+  });
+
   it("rejects a cycle through the source path of any length", async () => {
     const { req, find } = buildReq({
       "/b": { to: "/c" },

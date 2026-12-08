@@ -9,6 +9,7 @@ import {
 import {
   normalizeRedirectSourcePath,
   normalizeRelativeRedirectPath,
+  redirectRequestKey,
 } from "#redirect/core/redirects/normalize-path";
 import { findRedirectByFrom } from "#redirect/core/redirects/queries";
 
@@ -24,7 +25,7 @@ const CHAIN_TOO_LONG_MESSAGE = `Enabled redirect chain would exceed ${MAX_REDIRE
 const normalizeOrUndefined = (raw: unknown): string | undefined => {
   if (typeof raw !== "string" || raw.trim().length === 0) return undefined;
   try {
-    return normalizeRelativeRedirectPath(raw).split("#", 1)[0];
+    return redirectRequestKey(raw);
   } catch {
     return undefined;
   }
