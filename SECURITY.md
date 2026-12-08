@@ -18,8 +18,8 @@ Do not open a public issue for an unpatched vulnerability.
 
 ## Release toolchain: npm CLI and bundled packages
 
-CI and release jobs install `npm@12.2.3` into `$RUNNER_TEMP/release-npm`, outside the project, and put that
-copy first on `PATH`. The project has no npm devDependency. `bun run audit:release-toolchain` audits that
+CI and release jobs install `npm@12.2.3` from the lockfile in `release-toolchain/`, a separate package outside the
+project and the published package, and put that copy first on `PATH`. The project has no npm devDependency. `bun run audit:release-toolchain` audits that
 installed tree with `npm audit` and fails on any high or critical advisory that the exception does not cover.
 
 Installed versions, checked against the registry tarballs:

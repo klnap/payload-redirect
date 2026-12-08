@@ -118,16 +118,14 @@ jobs:
           node-version: 24.22.3
           package-manager-cache: false
 
-      - name: Install the pinned npm CLI outside the project
-        env:
-          RELEASE_NPM_PREFIX: ${{ runner.temp }}/release-npm
+      - name: Install the pinned npm CLI from its lockfile
         run: |
-          npm install --prefix "$RELEASE_NPM_PREFIX" --ignore-scripts --no-audit --no-fund npm@12.2.3
-          echo "$RELEASE_NPM_PREFIX/node_modules/.bin" >> "$GITHUB_PATH"
-          test "$("$RELEASE_NPM_PREFIX/node_modules/.bin/npm" --version)" = "12.2.3"
+          npm ci --prefix release-toolchain --ignore-scripts --no-audit --no-fund
+          echo "$GITHUB_WORKSPACE/release-toolchain/node_modules/.bin" >> "$GITHUB_PATH"
+          test "$(./release-toolchain/node_modules/.bin/npm --version)" = "12.2.3"
 
       - name: Audit the release toolchain
-        run: bun run audit:release-toolchain "$RUNNER_TEMP/release-npm"
+        run: bun run audit:release-toolchain release-toolchain
 
       - name: Check release identity before packing
         env:
@@ -225,13 +223,11 @@ jobs:
           node-version: 24.22.3
           package-manager-cache: false
 
-      - name: Install the pinned npm CLI outside the project
-        env:
-          RELEASE_NPM_PREFIX: ${{ runner.temp }}/release-npm
+      - name: Install the pinned npm CLI from its lockfile
         run: |
-          npm install --prefix "$RELEASE_NPM_PREFIX" --ignore-scripts --no-audit --no-fund npm@12.2.3
-          echo "$RELEASE_NPM_PREFIX/node_modules/.bin" >> "$GITHUB_PATH"
-          test "$("$RELEASE_NPM_PREFIX/node_modules/.bin/npm" --version)" = "12.2.3"
+          npm ci --prefix release-toolchain --ignore-scripts --no-audit --no-fund
+          echo "$GITHUB_WORKSPACE/release-toolchain/node_modules/.bin" >> "$GITHUB_PATH"
+          test "$(./release-toolchain/node_modules/.bin/npm --version)" = "12.2.3"
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -284,13 +280,11 @@ jobs:
           node-version: 24.22.3
           package-manager-cache: false
 
-      - name: Install the pinned npm CLI outside the project
-        env:
-          RELEASE_NPM_PREFIX: ${{ runner.temp }}/release-npm
+      - name: Install the pinned npm CLI from its lockfile
         run: |
-          npm install --prefix "$RELEASE_NPM_PREFIX" --ignore-scripts --no-audit --no-fund npm@12.2.3
-          echo "$RELEASE_NPM_PREFIX/node_modules/.bin" >> "$GITHUB_PATH"
-          test "$("$RELEASE_NPM_PREFIX/node_modules/.bin/npm" --version)" = "12.2.3"
+          npm ci --prefix release-toolchain --ignore-scripts --no-audit --no-fund
+          echo "$GITHUB_WORKSPACE/release-toolchain/node_modules/.bin" >> "$GITHUB_PATH"
+          test "$(./release-toolchain/node_modules/.bin/npm --version)" = "12.2.3"
 
       # Publication can be accepted before npm serves the packument and provenance. The wait never republishes.
       - run: node scripts/await-registry.mjs
