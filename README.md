@@ -2,6 +2,8 @@
 
 Automatic and manual redirects for Payload CMS. Tracks published path changes across Collections and Globals and stores redirect rules using native Payload collections.
 
+**Maintenance status:** Feature development is complete. The API may change before 1.0. Pin an exact version and review changes before upgrading.
+
 ## Features
 
 - Automatically manages permanent `301` redirects for published path changes when prior publication history is available, while preserving manual rules.
