@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.21
+
+### Patch Changes
+
+- 15e9677: Distinguish automatic path tracking from manual redirect rules in package metadata and document maintenance status.
+
 ## 0.4.20
 
 ### Patch Changes

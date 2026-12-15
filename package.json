@@ -1,6 +1,6 @@
 {
   "name": "@klnap/payload-redirect",
-  "version": "0.4.20",
+  "version": "0.4.21",
   "description": "Manage manual 301 and 302 redirects and track published path changes automatically in Payload CMS.",
   "homepage": "https://github.com/klnap/payload-redirect#readme",
   "bugs": {
